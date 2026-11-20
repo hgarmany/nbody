@@ -24,6 +24,12 @@ void drawToolbar(uint8_t* state, ImFont* font) {
 
 	ImGui::SetWindowSize(ImVec2(50, 50));
 
+	ImGui::End();
+
+	ImGui::PopStyleColor();
+	ImGui::PopStyleVar();
+	ImGui::PopFont();
+
 	ImGui::SetNextWindowPos(ImVec2(ImGui::GetIO().DisplaySize.x - 50 - padding, padding), ImGuiCond_Always);
 
 	ImGui::PushFont(font);
@@ -45,10 +51,10 @@ void drawToolbar(uint8_t* state, ImFont* font) {
 	ImGui::SetWindowSize(ImVec2(50, 50));
 
 	ImGui::End();
-
-	ImGui::PopFont();
-	ImGui::PopStyleVar();
+	
 	ImGui::PopStyleColor();
+	ImGui::PopStyleVar();
+	ImGui::PopFont();
 }
 
 void drawSandboxDialog(uint8_t* state) {
