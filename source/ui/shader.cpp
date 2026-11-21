@@ -59,10 +59,12 @@ Shader initStandardShader() {
 		out vec3 Bitangent;
 		out vec2 TexCoords;
 		out float viewDepth;
+		out vec4 ShadowCoord;
 
 		uniform mat4 model;
 		uniform mat4 view;
 		uniform mat4 projection;
+		uniform mat4 lightSpaceMatrix;
 		uniform float oblateness;
 
 		void main() {
@@ -76,6 +78,7 @@ Shader initStandardShader() {
 			TexCoords = aTex;
 			
 			viewDepth = viewPos.z;
+			ShadowCoord = lightSpaceMatrix * vec4(FragPos, 1.0);
 			gl_Position = vec4(projection * viewPos);
 		}
 	)";
@@ -88,6 +91,7 @@ Shader initStandardShader() {
 		in vec3 Bitangent;
 		in vec2 TexCoords;
 		in float viewDepth;
+		in vec4 ShadowCoord;
 
 		out vec4 FragColor;
 
@@ -103,9 +107,35 @@ Shader initStandardShader() {
 		uniform sampler2D normalMap;
 		uniform int usesTexture;
 		uniform int usesNormalMap;
+		uniform sampler2D shadowMap;
+		uniform int useShadowMap;
+		uniform float shadowBias;
 		
 		const float PI = 3.141592653589793;
 		const float EPSILON = 1e-6;
+
+		float geometricShadow(vec3 norm) {
+			if (useShadowMap == 0)
+				return 1.0;
+
+			vec3 projected = ShadowCoord.xyz / ShadowCoord.w;
+			projected = projected * 0.5 + 0.5;
+			if (projected.z < 0.0 || projected.z > 1.0 || projected.x < 0.0 || projected.x > 1.0 ||
+				projected.y < 0.0 || projected.y > 1.0)
+				return 1.0;
+
+			float visibility = 0.0;
+			vec2 texelSize = 1.0 / vec2(textureSize(shadowMap, 0));
+			float lightFacing = max(dot(normalize(norm), normalize(lightPos - FragPos)), 0.0);
+			float bias = shadowBias * (1.0 + 4.0 * (1.0 - lightFacing));
+			for (int x = -1; x <= 1; ++x) {
+				for (int y = -1; y <= 1; ++y) {
+					float closestDepth = texture(shadowMap, projected.xy + vec2(x, y) * texelSize).r;
+					visibility += projected.z - bias <= closestDepth ? 1.0 : 0.0;
+				}
+			}
+			return visibility / 9.0;
+		}
 
 		float eclipseFactor() {
 			float thetaLight = abs(atan(lightRadius / length(lightPos - FragPos)));
@@ -163,6 +193,7 @@ Shader initStandardShader() {
 
 			// Final color
 			vec3 result = (clamp(amb + (diff + spec) * eclipseFactor(), 0.0, 1.0) * lightColor + emission) * objectColor;
+			float shadow = geometricShadow(norm);
 			if (usesTexture == 1) {
 				vec4 texColor = texture(textureMap, TexCoords);
 				FragColor = texColor * vec4(result, 1.0);
@@ -191,12 +222,50 @@ Shader initStandardShader() {
 	shader.uniforms[VIEW_POS] = glGetUniformLocation(shaderProgram, "viewPos");
 	shader.uniforms[OCCLUDERS] = glGetUniformLocation(shaderProgram, "occluders");
 	shader.uniforms[NUM_OCCLUDERS] = glGetUniformLocation(shaderProgram, "numOccluders");
+	shader.uniforms[SHADOW_MAP] = glGetUniformLocation(shaderProgram, "shadowMap");
+	shader.uniforms[USE_SHADOW_MAP] = glGetUniformLocation(shaderProgram, "useShadowMap");
+	shader.uniforms[LIGHT_SPACE_MATRIX] = glGetUniformLocation(shaderProgram, "lightSpaceMatrix");
+	shader.uniforms[SHADOW_BIAS] = glGetUniformLocation(shaderProgram, "shadowBias");
 	shader.uniforms[TEX_BOOL] = glGetUniformLocation(shaderProgram, "usesTexture");
 	shader.uniforms[NORM_BOOL] = glGetUniformLocation(shaderProgram, "usesNormalMap");
 	shader.uniforms[TEX_MAP] = glGetUniformLocation(shaderProgram, "textureMap");
 	shader.uniforms[NORMAL_MAP] = glGetUniformLocation(shaderProgram, "normalMap");
+	glUniform1i(shader.uniforms[SHADOW_MAP], 2);
 
 	return shader;
+}
+
+Shader initShadowMapShader() {
+	const char* vertexSource = R"(
+		#version 330 core
+		layout (location = 0) in vec3 aPos;
+		uniform mat4 model;
+		uniform mat4 view;
+		uniform mat4 projection;
+		uniform float oblateness;
+		void main() {
+			vec3 localPos = vec3(aPos.x, aPos.y * (1.0 - oblateness), aPos.z);
+			gl_Position = projection * view * model * vec4(localPos, 1.0);
+		}
+	)";
+	const char* fragmentSource = R"(
+		#version 330 core
+		void main() { }
+	)";
+
+	const GLuint program = compileShader(vertexSource, fragmentSource);
+	Shader shadowShader;
+	shadowShader.index = program;
+	glUseProgram(program);
+	shadowShader.M = glGetUniformLocation(program, "model");
+	shadowShader.V = glGetUniformLocation(program, "view");
+	shadowShader.P = glGetUniformLocation(program, "projection");
+	shadowShader.uniforms[OBJ_OBLATE] = glGetUniformLocation(program, "oblateness");
+	shadowShader.uniforms[TEX_BOOL] = glGetUniformLocation(program, "usesTexture");
+	shadowShader.uniforms[NORM_BOOL] = glGetUniformLocation(program, "usesNormalMap");
+	shadowShader.uniforms[TEX_MAP] = glGetUniformLocation(program, "textureMap");
+	shadowShader.uniforms[NORMAL_MAP] = glGetUniformLocation(program, "normalMap");
+	return shadowShader;
 }
 
 Shader initSkyboxShader() {

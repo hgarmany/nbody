@@ -43,7 +43,6 @@ public:
 	void setScale(glm::dvec3 scale) {
 		entity->scale = scale;
 		if (auto body = std::dynamic_pointer_cast<GravityBody>(entity)) {
-			body->gravityType = CUBOID;
 			body->radius = std::min({ scale.x, scale.y, scale.z });
 		}
 	}
@@ -96,6 +95,11 @@ public:
 				body->gravityType = OBLATE_SPHERE;
 			}
 		}
+	}
+
+	void setGravityType(gravType type) {
+		if (auto body = std::dynamic_pointer_cast<GravityBody>(entity))
+			body->gravityType = type;
 	}
 
 	void setCustomAxisymmetricData(double j2, double normalizedPolarMoment, double referenceRadius) {

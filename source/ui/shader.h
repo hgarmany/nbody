@@ -9,6 +9,7 @@ enum shaderUniform : uint8_t
 	OBJ_COLOR, OBJ_MAT, OBJ_POS, OBJ_OBLATE, 
 	VIEW_POS, 
 	OCCLUDERS, NUM_OCCLUDERS,
+	SHADOW_MAP, USE_SHADOW_MAP, LIGHT_SPACE_MATRIX, SHADOW_BIAS,
 	TEX_BOOL, NORM_BOOL, TEX_MAP, TEX_SIZE, NORMAL_MAP,
 	SCREEN_WIDTH, WINDOW_SIZE, U_FOV
 };
@@ -52,6 +53,7 @@ typedef struct shader {
 } Shader;
 
 Shader initStandardShader();
+Shader initShadowMapShader();
 Shader initSkyboxShader();
 Shader initTrailShader();
 Shader initFrameOverlayShader();

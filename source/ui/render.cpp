@@ -1,4 +1,5 @@
 ﻿#include "render.h"
+#include "render/shadows.h"
 #include "controls.h"
 #include "toolbar.h"
 #include "../physics/barycenter.h"
@@ -21,17 +22,12 @@ size_t cameraFutureTrailLength = 2500;
 GLsizei starCapacity = 20;
 GLsizei trailCapacity = 0;
 
-GLuint trailVAO, trailVBO, trailAlphaBuf, quadVAO, quadVBO, pipFBO, pipTexture, pipDepthBuffer, instanceVBO, starTex, shadowMapFBO, shadowMapTexture;
+GLuint trailVAO, trailVBO, trailAlphaBuf, quadVAO, quadVBO, pipFBO, pipTexture, pipDepthBuffer, instanceVBO, starTex;
 ImFont* defaultFont, * largeFont;
 Shader shader, skyboxShader, trailShader, frameShader, spriteShader;
 
 std::vector<glm::vec3> trailVertices;
 std::vector<float> trailAlphas;
-
-static void setPV(Shader& shader, glm::mat4& P, glm::mat4& V) {
-	glUniformMatrix4fv(shader.P, 1, GL_FALSE, &P[0][0]);
-	glUniformMatrix4fv(shader.V, 1, GL_FALSE, &V[0][0]);
-}
 
 // update projection matrix based on window size
 static void updateProjectionMatrix(Camera& camera, GLFWwindow* window) {
@@ -152,25 +148,6 @@ void initQuad() {
 	glEnableVertexAttribArray(1);
 }
 
-void initShadowMap() {
-	// shadow map configuration
-	glGenFramebuffers(1, &shadowMapFBO);
-
-	glGenTextures(1, &shadowMapTexture);
-	glBindTexture(GL_TEXTURE_2D, shadowMapTexture);
-	glTexImage2D(GL_TEXTURE_2D, 0, GL_DEPTH_COMPONENT32F,
-		windowWidth, windowHeight, 0, GL_DEPTH_COMPONENT, GL_FLOAT, NULL);
-	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
-	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
-	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
-	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
-
-	glBindFramebuffer(GL_FRAMEBUFFER, shadowMapFBO);
-	glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, shadowMapTexture, 0);
-	glDrawBuffer(GL_NONE);
-	glReadBuffer(GL_NONE);
-}
-
 // prepares an FBO for capturing renders
 void initPIP() {
 	glGenFramebuffers(1, &pipFBO);
@@ -257,6 +234,45 @@ void initStarBuffer() {
 	glVertexAttribDivisor(2, 1); // Update per instance
 }
 
+void initRenderSuite() {
+	initShaders();
+	initShadowMap();
+	initTrails();
+	initStarBuffer();
+	initImGui();
+}
+
+void cleanup() {
+	ImGui_ImplOpenGL3_Shutdown();
+	ImGui_ImplGlfw_Shutdown();
+	ImGui::DestroyContext();
+
+	glDeleteVertexArrays(1, &trailVAO);
+	glDeleteBuffers(1, &trailVBO);
+	glDeleteBuffers(1, &trailAlphaBuf);
+	glDeleteTextures(1, &starTex);
+	glDeleteBuffers(1, &instanceVBO);
+	glDeleteVertexArrays(1, &quadVAO);
+	glDeleteBuffers(1, &quadVBO);
+
+	shadowMapCleanup();
+
+	glDeleteTextures(1, &pipTexture);
+	glDeleteRenderbuffers(1, &pipDepthBuffer);
+	glDeleteFramebuffers(1, &pipFBO);
+
+	for (const std::shared_ptr<GravityBody>& body : bodies) {
+		GLuint tex = body->surface.getTexture();
+		GLuint nor = body->surface.getNormalMap();
+		if (tex)
+			glDeleteTextures(1, &tex);
+		if (nor)
+			glDeleteTextures(1, &nor);
+	}
+
+	glfwTerminate();
+}
+
 // grab star positions based on bodies in the system
 static GLsizei updateStarPositions(Camera& camera) {
 	glBindBuffer(GL_ARRAY_BUFFER, instanceVBO);
@@ -279,35 +295,6 @@ static GLsizei updateStarPositions(Camera& camera) {
 	glBufferSubData(GL_ARRAY_BUFFER, 0, size * sizeof(glm::vec3), positions.data());  // Update positions
 
 	return size;
-}
-
-void cleanup() {
-	ImGui_ImplOpenGL3_Shutdown();
-	ImGui_ImplGlfw_Shutdown();
-	ImGui::DestroyContext();
-
-	glDeleteVertexArrays(1, &trailVAO);
-	glDeleteBuffers(1, &trailVBO);
-	glDeleteBuffers(1, &trailAlphaBuf);
-	glDeleteTextures(1, &starTex);
-	glDeleteBuffers(1, &instanceVBO);
-	glDeleteVertexArrays(1, &quadVAO);
-	glDeleteBuffers(1, &quadVBO);
-
-	glDeleteTextures(1, &pipTexture);
-	glDeleteRenderbuffers(1, &pipDepthBuffer);
-	glDeleteFramebuffers(1, &pipFBO);
-
-	for (const std::shared_ptr<GravityBody>& body : bodies) {
-		GLuint tex = body->surface.getTexture();
-		GLuint nor = body->surface.getNormalMap();
-		if (tex)
-			glDeleteTextures(1, &tex);
-		if (nor)
-			glDeleteTextures(1, &nor);
-	}
-
-	glfwTerminate();
 }
 
 static bool testObjectVisibility(size_t index, const Camera& camera) {
@@ -600,33 +587,17 @@ static void render(Camera& camera) {
 			glUniform3fv(shader.uniforms[VIEW_POS], 1, &relativeViewPos[0]);
 			glUniform3fv(shader.uniforms[LIGHT_POS], 1, &(lightPos - glm::vec3(bodyPos))[0]);
 
-			// get possible eclipsing bodies
-			if (i != 0) {
-				std::vector<glm::vec4> occluders;
-				size_t parentIndex = frameBodies[i]->parentIndex;
-				if (parentIndex != 0 && parentIndex != -1)
-					occluders.emplace_back(frameBodies[parentIndex]->position - bodyPos, frameBodies[parentIndex]->radius);
-				for (size_t j = 0; j < frameBodies.size(); j++) {
-					if (frameBodies[j]->parentIndex == i)
-						occluders.emplace_back(frameBodies[j]->position - bodyPos, frameBodies[j]->radius);
-				}
-
-				GLuint numOccluders = (GLuint)occluders.size();
-
-				while (occluders.size() < 8)
-					occluders.emplace_back(0.0f);
-
-				glUniform4fv(shader.uniforms[OCCLUDERS], 8, glm::value_ptr(occluders[0]));
-				glUniform1i(shader.uniforms[NUM_OCCLUDERS], numOccluders);
-			}
-			else {
+			if (i != 0)
+				renderEclipses(shader, frameBodies[i]);
+			else
 				glUniform1i(shader.uniforms[NUM_OCCLUDERS], 0);
-			}
+			renderShadowMap(shader, frameBodies[i]);
 
 			setPV(shader, projection, relativeViewMat);
 			frameBodies[i]->draw(shader, MODE_TEX);
 		}
 	}
+	glUniform1i(shader.uniforms[USE_SHADOW_MAP], 0);
 
 	// get entities in order of increasing proximity to the camera
 	std::map<double, std::shared_ptr<Entity>> orderedEntities;
@@ -645,17 +616,7 @@ static void render(Camera& camera) {
 		glm::mat4 relativeView = camera.viewMatrix(camera.position - bodyPos);
 		glUniform3fv(shader.uniforms[LIGHT_POS], 1, &(lightPos - glm::vec3(bodyPos))[0]);
 
-		// get possible eclipsing bodies
-		if (entity->root) {
-			std::vector<glm::vec4> occluders;
-			occluders.emplace_back(-entity->position, ((GravityBody*)entity->root.get())->radius);
-
-			while (occluders.size() < 8)
-				occluders.emplace_back(0.0f);
-
-			glUniform4fv(shader.uniforms[OCCLUDERS], 8, glm::value_ptr(occluders[0]));
-			glUniform1i(shader.uniforms[NUM_OCCLUDERS], 1);
-		}
+		renderEclipses(shader, entity);
 
 		setPV(shader, projection, relativeView);
 
@@ -663,62 +624,13 @@ static void render(Camera& camera) {
 		if (entity->root)
 			rootMatrix = glm::dmat4(entity->root->rotQuat);
 
+		const double angularSize = 2.0 * atan2(glm::length(entity->scale), glm::distance(camera.position, bodyPos));
+		if (windowHeight * angularSize / camera.FOV >= 0.5)
+			renderShadowMap(shader, entity);
+
 		entity->draw(shader, MODE_TEX, rootMatrix);
 	}
-}
-
-// incomplete
-static void renderShadowMap() {
-	glBindFramebuffer(GL_FRAMEBUFFER, shadowMapFBO);
-
-	glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
-	glBindTexture(GL_TEXTURE_2D, shadowMapTexture);
-	glEnable(GL_CULL_FACE);
-
-	// activate the shader program
-	glUseProgram(shader.index);
-	glm::vec3 lightPos = frameBodies[0]->position;
-	glm::vec3 lightColor = glm::vec3(1.0f);
-	glUniform3fv(shader.uniforms[LIGHT_COLOR], 1, &lightColor[0]);
-	glUniform1f(shader.uniforms[LIGHT_RADIUS], GLfloat(frameBodies[0]->radius));
-
-	double near = FLT_MAX;
-	double far = FLT_MIN;
-	for (const std::shared_ptr<GravityBody>& body : frameBodies) {
-		if (testObjectVisibility(body, camera)) {
-			double distance = glm::distance(frameBodies[0]->position, body->position);
-			if (distance - body->radius < near)
-				near = distance - body->radius;
-			if (distance + body->radius > far)
-				far = distance + body->radius;
-		}
-	}
-
-	if (near == FLT_MAX)
-		return;
-
-	// set camera
-	Camera lightCam = Camera(lightPos, glm::dvec3(1, 0, 0), glm::dvec3(0, 1, 0));
-	glm::mat4 view = camera.viewMatrix();
-
-	double fovy = 0, aspect = 0;
-	glm::mat4 infiniteView = glm::mat4(glm::mat3(view));
-	glm::mat4 narrowThrustum = glm::perspective(fovy, aspect, near, far);
-
-	setPV(shader, narrowThrustum, infiniteView);
-
-	// render gravity bodies
-	for (const std::shared_ptr<GravityBody>& body : frameBodies) {
-		if (testObjectVisibility(body, camera)) {
-			glm::dvec3 bodyPos = body->position;
-			glm::mat4 relativeViewMat = camera.viewMatrix(camera.position - bodyPos);
-			glm::vec3 relativeViewPos = camera.position - bodyPos;
-			glUniform3fv(shader.uniforms[VIEW_POS], 1, &relativeViewPos[0]);
-			glUniform3fv(shader.uniforms[LIGHT_POS], 1, &(lightPos - glm::vec3(bodyPos))[0]);
-			setPV(shader, projection, relativeViewMat);
-			body->draw(shader, MODE_TEX);
-		}
-	}
+	glUniform1i(shader.uniforms[USE_SHADOW_MAP], 0);
 }
 
 static void renderPIP() {

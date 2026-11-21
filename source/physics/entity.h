@@ -7,6 +7,13 @@
 #include <gtc/quaternion.hpp>
 #include <memory>
 
+enum drawType : uint8_t {
+	DRAW_NONE,
+	DRAW_SPHEROID,
+	DRAW_CUBE,
+	DRAW_COMPLEX
+};
+
 class Entity {
 public:
 	static std::shared_ptr<Entity> skybox;

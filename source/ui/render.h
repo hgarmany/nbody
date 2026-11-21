@@ -12,6 +12,7 @@ void initImGui();
 void initShaders();
 void initTrails();
 void initStarBuffer();
+void initRenderSuite();
 void window_size_callback(GLFWwindow* window, int width, int height);
 void cleanup();
 

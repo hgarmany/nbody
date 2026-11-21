@@ -5,6 +5,11 @@
 
 static const float SENSITIVITY = 0.002f; // control on mouse sensitivity
 
+static void setPV(Shader& shader, glm::mat4& P, glm::mat4& V) {
+	glUniformMatrix4fv(shader.P, 1, GL_FALSE, &P[0][0]);
+	glUniformMatrix4fv(shader.V, 1, GL_FALSE, &V[0][0]);
+}
+
 class Camera {
 public:
 	glm::dvec3 position, velocity;
