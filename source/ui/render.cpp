@@ -588,7 +588,7 @@ static void render(Camera& camera) {
 			glUniform3fv(shader.uniforms[LIGHT_POS], 1, &(lightPos - glm::vec3(bodyPos))[0]);
 
 			if (i != 0)
-				renderEclipses(shader, frameBodies[i]);
+				renderEclipses(shader, frameBodies[i], i);
 			else
 				glUniform1i(shader.uniforms[NUM_OCCLUDERS], 0);
 			renderShadowMap(shader, frameBodies[i]);

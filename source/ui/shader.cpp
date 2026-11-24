@@ -192,8 +192,8 @@ Shader initStandardShader() {
 			float emission = material.w;
 
 			// Final color
-			vec3 result = (clamp(amb + (diff + spec) * eclipseFactor(), 0.0, 1.0) * lightColor + emission) * objectColor;
-			float shadow = geometricShadow(norm);
+			float directLightVisibility = eclipseFactor() * geometricShadow(norm);
+			vec3 result = (clamp(amb + (diff + spec) * directLightVisibility, 0.0, 1.0) * lightColor + emission) * objectColor;
 			if (usesTexture == 1) {
 				vec4 texColor = texture(textureMap, TexCoords);
 				FragColor = texColor * vec4(result, 1.0);

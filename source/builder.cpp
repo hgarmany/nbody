@@ -1,5 +1,6 @@
 #include "builder.h"
 #include <iostream>
+
 void EntityBuilder::buildSky(size_t modelIndex) {
 	std::vector<std::string> faces = {
 		"../../assets/sky/right.jpg",
@@ -468,8 +469,11 @@ void buildObjects() {
 	builder.init(1e21f, ringOrbit, 3);
 	builder.setModel(ring);
 	builder.setRadius(1.0f);
+	builder.setGravityType(RING);
 	builder.setSurface(Surface(glm::vec4(0.1f, 1.0f, 0.2f, 0.0f), glm::vec3(0.9f, 0.2f, 0.05f)));
-	builder.setRotation(glm::dvec3(0.40910518 + ringOrbit.inclination, 0, 0));
+
+	double spin = 2 * pi / 86400;
+	builder.setRotation(glm::dvec3(0.40910518 + ringOrbit.inclination, 0, 0), glm::dvec3(0, 0, spin));
 	builder.addTrail(glm::vec3(0.0f, 1.0f, 0.0f)); // orbital trail w.r.t earth
 	bodies.push_back(builder.get());
 	*/

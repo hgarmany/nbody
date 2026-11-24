@@ -43,6 +43,7 @@ void renderShadowMap(Shader& shader, const std::shared_ptr<Entity>& target) {
 		return;
 	}
 
+	// target fundamentals: absolute and relative positions, size, distance
 	const glm::dvec3 targetPos = target->root ?
 		target->root->position + target->position : target->position;
 	const std::shared_ptr<GravityBody> targetGravBody =
@@ -52,6 +53,7 @@ void renderShadowMap(Shader& shader, const std::shared_ptr<Entity>& target) {
 	const glm::dvec3 lightOffset = frameBodies[0]->position - targetPos;
 	const double lightDistance = glm::length(lightOffset);
 
+	// collate valid shadow-casting objects
 	const glm::dvec3 toLight = lightOffset / lightDistance;
 	double maxCasterDistance = 0.0;
 	double maxCasterRadius = targetRadius;
@@ -110,6 +112,7 @@ void renderShadowMap(Shader& shader, const std::shared_ptr<Entity>& target) {
 		return;
 	}
 
+	// calibrate light camera
 	const double extent = targetRadius * 1.05;
 	const double lightCameraDistance = maxCasterDistance + maxCasterRadius + 2.0 * extent;
 	const double farPlane = lightCameraDistance + 2.0 * extent;
@@ -120,11 +123,13 @@ void renderShadowMap(Shader& shader, const std::shared_ptr<Entity>& target) {
 	const glm::mat4 lightSpaceMatrix = glm::mat4(lightProjection * lightView);
 	const GLfloat bias = GLfloat(0.002 * targetRadius / farPlane);
 
-	// initialize shadow map
+	// remember GL state
 	GLint previousFramebuffer = 0;
 	GLint previousViewport[4];
 	glGetIntegerv(GL_FRAMEBUFFER_BINDING, &previousFramebuffer);
 	glGetIntegerv(GL_VIEWPORT, previousViewport);
+
+	// initialize shadow map
 	glActiveTexture(GL_TEXTURE2);
 	glBindTexture(GL_TEXTURE_2D, 0);
 	glActiveTexture(GL_TEXTURE0);
@@ -156,10 +161,13 @@ void renderShadowMap(Shader& shader, const std::shared_ptr<Entity>& target) {
 		caster->draw(shadowShader, MODE_TEX, rootMatrix);
 	}
 
-	// bind shadow map to render pipeline
 	glDisable(GL_POLYGON_OFFSET_FILL);
+
+	// end shadow mapping, recover GL state
 	glBindFramebuffer(GL_FRAMEBUFFER, GLuint(previousFramebuffer));
 	glViewport(previousViewport[0], previousViewport[1], previousViewport[2], previousViewport[3]);
+
+	// bind shadow map to render pipeline
 	glUseProgram(shader.index);
 	glUniform1i(shader.uniforms[USE_SHADOW_MAP], 1);
 	glUniformMatrix4fv(shader.uniforms[LIGHT_SPACE_MATRIX], 1, GL_FALSE, &lightSpaceMatrix[0][0]);
@@ -170,37 +178,35 @@ void renderShadowMap(Shader& shader, const std::shared_ptr<Entity>& target) {
 	glActiveTexture(GL_TEXTURE0);
 }
 
-void renderEclipses(Shader& shader, const std::shared_ptr<Entity>& target) {
+void renderEclipses(Shader& shader, const std::shared_ptr<Entity>& target, size_t index) {
 	if (!target)
 		return;
 
 	// get possible eclipsing bodies
 	std::vector<glm::vec4> occluders;
+	const auto usesSpheroidEclipse = [](const GravityBody& body) {
+		return body.gravityType != CUBOID && body.gravityType != RING;
+	};
 
 	const std::shared_ptr<GravityBody> targetGravBody =
 		std::dynamic_pointer_cast<GravityBody>(target);
 	if (targetGravBody) {
-		size_t targetIndex = frameBodies.size();
-		for (size_t i = 0; i < frameBodies.size(); ++i) {
-			if (frameBodies[i] == targetGravBody) {
-				targetIndex = i;
-				break;
-			}
-		}
-
 		const size_t parentIndex = targetGravBody->parentIndex;
 		// request shadow from eclipsing parent body
-		if (parentIndex > 0 && parentIndex < frameBodies.size())
+		if (parentIndex > 0 && parentIndex < frameBodies.size() &&
+			usesSpheroidEclipse(*frameBodies[parentIndex]))
 			occluders.emplace_back(frameBodies[parentIndex]->position - target->position, frameBodies[parentIndex]->radius);
 		// request shadows from this body's satellites
 		for (size_t j = 0; j < frameBodies.size(); ++j) {
-			if (j != targetIndex && frameBodies[j]->parentIndex == targetIndex)
+			if (j != index && frameBodies[j]->parentIndex == index && usesSpheroidEclipse(*frameBodies[j]))
 				occluders.emplace_back(frameBodies[j]->position - target->position, frameBodies[j]->radius);
 		}
 	}
 
 	if (target->root) {
-		occluders.emplace_back(-target->position, ((GravityBody*)target->root.get())->radius);
+		const auto root = std::static_pointer_cast<GravityBody>(target->root);
+		if (usesSpheroidEclipse(*root))
+			occluders.emplace_back(-target->position, root->radius);
 	}
 
 	GLuint numOccluders = (GLuint)occluders.size();
