@@ -2,7 +2,9 @@
 #include "ui/render.h"
 #include "ui/controls.h"
 
-static void MessageCallback(GLenum source,
+/** @brief OpenGL prints all debug messages. */
+static void MessageCallback(
+	GLenum source,
 	GLenum type,
 	GLuint id,
 	GLenum severity,
@@ -11,12 +13,13 @@ static void MessageCallback(GLenum source,
 	const void* userParam)
 {
 	if (severity != GL_DEBUG_SEVERITY_NOTIFICATION)
-		fprintf(stderr, "GL CALLBACK: %s type = 0x%x, severity = 0x%x, message = %s\n",
+		fprintf(stderr,
+			"GL CALLBACK: %s type = 0x%x, severity = 0x%x, message = %s\n",
 			(type == GL_DEBUG_TYPE_ERROR ? "** GL ERROR **" : ""),
 			type, severity, message);
 }
 
-// an ordered series of initialization requests
+/** @brief Initializes the window, physical scene, scene rendering, and GUI. */
 static void initSeries() {
 	initWindow();
 
@@ -58,6 +61,7 @@ int main() {
 	exit(EXIT_SUCCESS);
 }
 
+/** @brief Routes the Windows GUI through main(). */
 int WinMain() {
 	main();
 }

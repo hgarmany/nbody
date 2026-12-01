@@ -5,17 +5,31 @@ std::shared_ptr<Entity> Entity::skybox;
 std::vector<std::shared_ptr<Entity>> entities;
 std::vector<std::shared_ptr<Entity>> frameEntities;
 
+/**
+ * @brief Updates the entity's model matrix based on its current data.
+ * 
+ * @param [in] doScale Switch for scaling entities with sizing requirements
+ * @returns Updated model matrix
+ */
 glm::dmat4 Entity::updateMatrix(bool doScale) {
-	modelMatrix = glm::dmat4(1.0f);
-	modelMatrix = glm::translate(modelMatrix, position);
-	modelMatrix *= glm::dmat4(rotQuat);
+	glm::dmat4 rootMatrix = glm::dmat4(1.0);
+	if (root)
+		rootMatrix = glm::dmat4(root->rotQuat);
+
+	modelMatrix = glm::dmat4(rotQuat);
 	if (doScale)
 		modelMatrix = glm::scale(modelMatrix, scale);
 
-	return modelMatrix;
+	return modelMatrix * rootMatrix;
 }
 
-void Entity::draw(Shader& shader, uint8_t mode, glm::dmat4 rootMatrix) {
+/**
+ * @brief Draws the object with surface properties and current transformation.
+ * 
+ * @param [in, out] shader Rendering program to draw the object
+ * @param [in] mode Render mode (texture, solid, cubemap)
+ */
+void Entity::draw(Shader& shader, uint8_t mode) {
 	if (modelIndex == -1)
 		return; // cannot draw an object with no model
 
@@ -26,22 +40,25 @@ void Entity::draw(Shader& shader, uint8_t mode, glm::dmat4 rootMatrix) {
 	if (shader.uniforms.contains(OBJ_MAT))
 		glUniform4fv(shader.uniforms[OBJ_MAT], 1, &surface.material[0]);
 
-	// Handle displacement map for the vertex shader
+	// bind a normal map if available
 	if (surface.getNormalMap()) {
 		glActiveTexture(GL_TEXTURE1); // Use a different texture unit
 		glBindTexture(GL_TEXTURE_2D, surface.getNormalMap());
-		glUniform1i(shader.uniforms[NORMAL_MAP], 1); // Tell shader to use texture unit 1
+		// normal maps on texture unit 1
+		glUniform1i(shader.uniforms[NORMAL_MAP], 1);
 		glUniform1i(shader.uniforms[NORM_BOOL], 1);
 	}
 	else if (shader.uniforms.count(NORM_BOOL))
 		glUniform1i(shader.uniforms[NORM_BOOL], 0);
 
+	// bind a texture map if available
 	GLuint texID = surface.getTexture();
 
 	if (texID) {
 		glActiveTexture(GL_TEXTURE0);
 		if (mode == MODE_TEX) {
 			glBindTexture(GL_TEXTURE_2D, texID);
+			// texture maps on texture unit 0
 			glUniform1i(shader.uniforms[TEX_MAP], 0);
 			glUniform1i(shader.uniforms[TEX_BOOL], 1);
 		}
@@ -54,12 +71,10 @@ void Entity::draw(Shader& shader, uint8_t mode, glm::dmat4 rootMatrix) {
 		glUniform1i(shader.uniforms[TEX_BOOL], 0);
 	}
 
+	// transmit finished model matrix
 	if (mode != MODE_CUBEMAP) {
-		glm::dvec3 temp = position;
-		position = glm::dvec3(0.0);
-		glm::mat4 M = updateMatrix() * rootMatrix;
+		glm::mat4 M = updateMatrix();
 		glUniformMatrix4fv(shader.M, 1, GL_FALSE, &M[0][0]);
-		position = temp;
 	}
 	
 	glDrawElements(GL_TRIANGLES, Model::modelLibrary[modelIndex].numFaces, GL_UNSIGNED_INT, 0);

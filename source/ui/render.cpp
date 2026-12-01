@@ -11,35 +11,36 @@
 #include <gtc/type_ptr.hpp>
 
 GLFWwindow* window;
-glm::mat4 projection;
-int screenSize = windowWidth;
 float pipSize = 0.35f;
 
 ImGuiStyle* style;
 ImVector<ImWchar> ranges;
 
-size_t cameraFutureTrailLength = 2500;
 GLsizei starCapacity = 20;
-GLsizei trailCapacity = 0;
 
-GLuint trailVAO, trailVBO, trailAlphaBuf, quadVAO, quadVBO, pipFBO, pipTexture, pipDepthBuffer, instanceVBO, starTex;
+GLuint quadVAO, quadVBO,
+	pipFBO, pipTexture, pipDepthBuffer, instanceVBO, starTex;
 ImFont* defaultFont, * largeFont;
-Shader shader, skyboxShader, trailShader, frameShader, spriteShader;
+Shader shader, skyboxShader, frameShader, spriteShader;
 
-std::vector<glm::vec3> trailVertices;
-std::vector<float> trailAlphas;
+/**
+ * @brief Resizes the window and update shared resources to fit it.
+ * 
+ * @param [in] window OpenGL window to be resized.
+ * @param [in] width
+ * @param [in] height
+ */
+void window_size_callback(GLFWwindow* window, int width, int height) {
+	// Set the OpenGL viewport to match the new window size
+	glViewport(0, 0, width, height);
+	windowWidth = width;
+	windowHeight = height;
 
-// update projection matrix based on window size
-static void updateProjectionMatrix(Camera& camera, GLFWwindow* window) {
-	int width, height;
-	glfwGetFramebufferSize(window, &width, &height);
-
-	if (height == 0) height = 1; // prevent division by zero
-
-	float aspect = (float)width / (float)height;
-	projection = glm::perspective(camera.FOV * height / screenSize, aspect, 1e-1f, 1e9f);
+	// Update the projection matrix with the new size
+	camera.updateProjectionMatrix(window);
 }
 
+/** @brief Configures OpenGL and callback functions, initializes the window. */
 void initWindow() {
 	if (!glfwInit()) {
 		fprintf(stderr, "GLFW initialization failed!\n");
@@ -52,10 +53,12 @@ void initWindow() {
 
 	glfwWindowHint(GLFW_DEPTH_BITS, 32);
 
-	// multisample buffer for antialiasing
+	// request multisampling
 	glfwWindowHint(GLFW_SAMPLES, 4);
 
-	window = glfwCreateWindow(windowWidth, windowHeight, "N-Body Simulator", nullptr, nullptr);
+	// create window
+	window = glfwCreateWindow(
+		windowWidth, windowHeight, "N-Body Simulator", nullptr, nullptr);
 
 	if (!window) {
 		fprintf(stderr, "Window creation failed!\n");
@@ -63,45 +66,44 @@ void initWindow() {
 		exit(EXIT_FAILURE);
 	}
 
+	// attach GL context
 	GLFWmonitor* screen = glfwGetPrimaryMonitor();
 	const GLFWvidmode* mode = glfwGetVideoMode(screen);
-	glfwSetWindowPos(window, (mode->width - windowWidth) / 2, (mode->height - windowHeight) / 2);
+	const int xPos = (mode->width - windowWidth) / 2;
+	const int yPos = (mode->height - windowHeight) / 2;
+	glfwSetWindowPos(window, xPos, yPos);
 	glfwMakeContextCurrent(window);
-	glfwSetFramebufferSizeCallback(window, [](GLFWwindow*, int width, int height) {
+	glfwSetFramebufferSizeCallback(
+		window, [](GLFWwindow*, int width, int height)
+	{
 		glViewport(0, 0, width, height);
-		});
+	});
 
 	glewInit();
 
-	// GLFW interrupt response
+	// connect mouse + key input to control scheme
 	glfwSetCursorPosCallback(window, mouse_callback);
 	glfwSetMouseButtonCallback(window, mouse_button_callback);
 	glfwSetScrollCallback(window, scroll_callback);
-	glfwSetWindowSizeCallback(window, window_size_callback);
 	glfwSetKeyCallback(window, key_callback);
+	// connect window's size handles to rendering handler
+	glfwSetWindowSizeCallback(window, window_size_callback);
 
+	// deactivate cursor, reset stored cursor data
 	glfwSetInputMode(window, GLFW_CURSOR, GLFW_CURSOR_DISABLED);
-
 	setXY(window);
 }
 
-// Set this function as a callback to update projection matrix during window resizing
-void window_size_callback(GLFWwindow* window, int width, int height) {
-	glViewport(0, 0, width, height);  // Set the OpenGL viewport to match the new window size
-	windowWidth = width;
-	windowHeight = height;
-	updateProjectionMatrix(camera, window);  // Update the projection matrix with the new size
-}
-
+/** @brief Initializes the main and picture-in-picture camera states. */
 void initCamera() {
-	glm::dvec3 direction = glm::normalize(bodies[bodies.size() - 1]->position - bodies[0]->position);
+	glm::dvec3 direction = glm::normalize(
+		bodies[bodies.size() - 1]->position - bodies[0]->position);
 	glm::dvec3 right(1.0, 0.0, 0.0);
 	glm::dvec3 up = glm::cross(right, direction);
 
 	camera = Camera(
 		bodies[bodies.size() - 1]->position,
-		direction, up
-	);
+		direction, up);
 	camera.mode = LOCK_PLANET_CAM;
 	camera.atIndex = camera.eyeIndex = 0;
 
@@ -113,23 +115,27 @@ void initCamera() {
 	pipCam.lockDistanceFactor = 5000;
 	pipCam.atIndex = pipCam.eyeIndex = 0;
 
-	// obtain initial perspective information from relationship between window and screen
+	// obtain initial perspective information from
+	// relationship between window and screen
 	GLFWmonitor* screen = glfwGetPrimaryMonitor();
 	const GLFWvidmode* mode = glfwGetVideoMode(screen);
 	screenSize = mode->height;
-	projection = glm::perspective(camera.FOV * windowHeight / screenSize, (float)windowWidth / windowHeight, 1e-1f, 1e9f);
+	camera.updateProjectionMatrix(window);
 }
 
-// setup for the simple display quad
+/**
+ * @brief Configures and loads as the render target a flat surface
+ *        for sprites/billboards/overlays
+ */
 void initQuad() {
 	GLfloat quadVertices[] = {
-		// Positions       // Texture Coords
-		-1.0f, -1.0f, 0.0f, 0.0f, 0.0f,  // Bottom-left
-		1.0f, -1.0f, 0.0f, 1.0f, 0.0f,  // Bottom-right
-		1.0f, 1.0f, 0.0f, 1.0f, 1.0f,  // Top-right
-		1.0f, 1.0f, 0.0f, 1.0f, 1.0f,  // Top-right
-		-1.0f, 1.0f, 0.0f, 0.0f, 1.0f,  // Top-left
-		-1.0f, -1.0f, 0.0f, 0.0f, 0.0f   // Bottom-left
+		// Positions			// Texture Coords
+		-1.0f, -1.0f, 0.0f,		0.0f, 0.0f,  // Bottom-left
+		1.0f, -1.0f, 0.0f,		1.0f, 0.0f,  // Bottom-right
+		1.0f, 1.0f, 0.0f,		1.0f, 1.0f,  // Top-right
+		1.0f, 1.0f, 0.0f,		1.0f, 1.0f,  // Top-right
+		-1.0f, 1.0f, 0.0f,		0.0f, 1.0f,  // Top-left
+		-1.0f, -1.0f, 0.0f,		0.0f, 0.0f   // Bottom-left
 	};
 
 	glGenVertexArrays(1, &quadVAO);
@@ -137,18 +143,24 @@ void initQuad() {
 
 	glBindVertexArray(quadVAO);
 	glBindBuffer(GL_ARRAY_BUFFER, quadVBO);
-	glBufferData(GL_ARRAY_BUFFER, sizeof(quadVertices), quadVertices, GL_STATIC_DRAW);
+	glBufferData(GL_ARRAY_BUFFER, sizeof(quadVertices),
+		quadVertices, GL_STATIC_DRAW);
 
 	// load vertex data
-	glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 5 * sizeof(GLfloat), (GLvoid*)0);
+	glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE,
+		5 * sizeof(GLfloat), (GLvoid*)0);
 	glEnableVertexAttribArray(0);
 
 	// load uv mapping
-	glVertexAttribPointer(1, 2, GL_FLOAT, GL_FALSE, 5 * sizeof(GLfloat), (GLvoid*)(3 * sizeof(GLfloat)));
+	glVertexAttribPointer(1, 2, GL_FLOAT, GL_FALSE,
+		5 * sizeof(GLfloat), (GLvoid*)(3 * sizeof(GLfloat)));
 	glEnableVertexAttribArray(1);
 }
 
-// prepares an FBO for capturing renders
+/**
+ * @brief Allocates the texture and depth attachments
+ *        for a picture-in-picture render.
+ */
 void initPIP() {
 	glGenFramebuffers(1, &pipFBO);
 	glGenTextures(1, &pipTexture);
@@ -159,38 +171,45 @@ void initPIP() {
 
 	// texture space for holding render data
 	glBindTexture(GL_TEXTURE_2D, pipTexture);
-	glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB, pipWidth, pipHeight, 0, GL_RGB, GL_UNSIGNED_BYTE, NULL);
+	glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB, pipWidth, pipHeight,
+		0, GL_RGB, GL_UNSIGNED_BYTE, NULL);
 	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
 	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
 
 	// attach texture buffer
 	glBindFramebuffer(GL_FRAMEBUFFER, pipFBO);
-	glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, pipTexture, 0);
+	glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0,
+		GL_TEXTURE_2D, pipTexture, 0);
 
 	// attach depth buffer
 	glBindRenderbuffer(GL_RENDERBUFFER, pipDepthBuffer);
-	glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH_COMPONENT, pipWidth, pipHeight);
-	glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, pipDepthBuffer);
+	glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH_COMPONENT,
+		pipWidth, pipHeight);
+	glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT,
+		GL_RENDERBUFFER, pipDepthBuffer);
 }
 
+/** @brief Configures the ImGui context, fonts, backends, and style. */
 void initImGui() {
 	IMGUI_CHECKVERSION();
 	ImGui::CreateContext();
 	ImGuiIO& io = ImGui::GetIO();
 
-	const char* fontPath = "../../assets/DejaVuSansMono.ttf";
-
+	// configure supported characters
 	ImFontGlyphRangesBuilder builder;
-	builder.AddRanges(io.Fonts->GetGlyphRangesDefault());                        // Add a string (here "Hello world" contains 7 unique characters)
-	builder.AddChar(0x2699);                               // Add a specific character
-	builder.BuildRanges(&ranges);                          // Build the final result (ordered ranges with all the unique characters submitted)
+	builder.AddRanges(io.Fonts->GetGlyphRangesDefault());
+	builder.AddChar(0x2699);
+	builder.BuildRanges(&ranges);
 
-	defaultFont = io.Fonts->AddFontFromFileTTF(fontPath, 16.0f, nullptr, ranges.Data);
-	largeFont = io.Fonts->AddFontFromFileTTF(fontPath, 32.0f, nullptr, ranges.Data);
+	// import font data as header + body styling
+	const char* fontPath = "../../assets/DejaVuSansMono.ttf";
+	defaultFont = io.Fonts->AddFontFromFileTTF(
+		fontPath, 16.0f, nullptr, ranges.Data);
+	largeFont = io.Fonts->AddFontFromFileTTF(
+		fontPath, 32.0f, nullptr, ranges.Data);
 
 	io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
 	io.ConfigFlags |= ImGuiConfigFlags_DockingEnable;
-	//io.ConfigFlags |= ImGuiConfigFlags_ViewportsEnable;
 
 	ImGui_ImplGlfw_InitForOpenGL(window, true);
 	ImGui_ImplOpenGL3_Init("#version 330");
@@ -202,23 +221,15 @@ void initImGui() {
 	style->Colors[ImGuiCol_WindowBg] = ImVec4(0.00f, 0.00f, 0.00f, 1.00f);
 }
 
+/** @brief Compiles all shader programs. */
 void initShaders() {
 	shader = initStandardShader();
 	skyboxShader = initSkyboxShader();
-	trailShader = initTrailShader();
 	frameShader = initFrameOverlayShader();
 	spriteShader = initSpriteShader();
 }
 
-void initTrails() {
-	glGenVertexArrays(1, &trailVAO);
-	glGenBuffers(1, &trailVBO);
-	glGenBuffers(1, &trailAlphaBuf);
-
-	// initialize orbits
-	updateTrails(bodies);
-}
-
+/** @brief Initializes instanced billboards for visible star bodies. */
 void initStarBuffer() {
 	starTex = Surface::importTexture("../../assets/star.png", true);
 
@@ -226,14 +237,17 @@ void initStarBuffer() {
 
 	glGenBuffers(1, &instanceVBO);
 	glBindBuffer(GL_ARRAY_BUFFER, instanceVBO);
-	glBufferData(GL_ARRAY_BUFFER, starCapacity * sizeof(glm::vec3), nullptr, GL_DYNAMIC_DRAW);
+	glBufferData(GL_ARRAY_BUFFER, starCapacity * sizeof(glm::vec3),
+		nullptr, GL_DYNAMIC_DRAW);
 
 	// Setup instance attribute (location = 2 for position)
 	glEnableVertexAttribArray(2);
-	glVertexAttribPointer(2, 3, GL_FLOAT, GL_FALSE, sizeof(glm::vec3), (void*)0);
+	glVertexAttribPointer(2, 3, GL_FLOAT, GL_FALSE,
+		sizeof(glm::vec3), (void*)0);
 	glVertexAttribDivisor(2, 1); // Update per instance
 }
 
+/** @brief Initializes shading, rendering, and UI resources. */
 void initRenderSuite() {
 	initShaders();
 	initShadowMap();
@@ -242,14 +256,14 @@ void initRenderSuite() {
 	initImGui();
 }
 
+/** @brief Cleans up OpenGL resources. */
 void cleanup() {
 	ImGui_ImplOpenGL3_Shutdown();
 	ImGui_ImplGlfw_Shutdown();
 	ImGui::DestroyContext();
 
-	glDeleteVertexArrays(1, &trailVAO);
-	glDeleteBuffers(1, &trailVBO);
-	glDeleteBuffers(1, &trailAlphaBuf);
+	trailsCleanup();
+
 	glDeleteTextures(1, &starTex);
 	glDeleteBuffers(1, &instanceVBO);
 	glDeleteVertexArrays(1, &quadVAO);
@@ -261,6 +275,15 @@ void cleanup() {
 	glDeleteRenderbuffers(1, &pipDepthBuffer);
 	glDeleteFramebuffers(1, &pipFBO);
 
+	// delete all surface maps
+	for (const std::shared_ptr<Entity>& entity : entities) {
+		GLuint tex = entity->surface.getTexture();
+		GLuint nor = entity->surface.getNormalMap();
+		if (tex)
+			glDeleteTextures(1, &tex);
+		if (nor)
+			glDeleteTextures(1, &nor);
+	}
 	for (const std::shared_ptr<GravityBody>& body : bodies) {
 		GLuint tex = body->surface.getTexture();
 		GLuint nor = body->surface.getNormalMap();
@@ -273,8 +296,13 @@ void cleanup() {
 	glfwTerminate();
 }
 
-// grab star positions based on bodies in the system
-static GLsizei updateStarPositions(Camera& camera) {
+/** 
+ * @brief Uploads current frame body positions as seen by the camera.
+ * 
+ * @param [in] camera Camera viewing receiving body positions
+ * @returns Number of star billboards produced
+ */
+static GLsizei updateStarPositions(const Camera& camera) {
 	glBindBuffer(GL_ARRAY_BUFFER, instanceVBO);
 
 	std::vector<glm::vec3> positions;
@@ -288,44 +316,32 @@ static GLsizei updateStarPositions(Camera& camera) {
 
 	// reallocate buffer if the system requires more stars than it can hold
 	if (size > starCapacity) {
-		glBufferData(GL_ARRAY_BUFFER, GLsizeiptr(2) * size * sizeof(glm::vec3), nullptr, GL_DYNAMIC_DRAW);
+		glBufferData(GL_ARRAY_BUFFER, GLsizeiptr(2) * size * sizeof(glm::vec3),
+			nullptr, GL_DYNAMIC_DRAW);
 		starCapacity = 2 * size;
 	}
 
-	glBufferSubData(GL_ARRAY_BUFFER, 0, size * sizeof(glm::vec3), positions.data());  // Update positions
+	glBufferSubData(GL_ARRAY_BUFFER, 0,
+		size * sizeof(glm::vec3), positions.data());  // Update positions
 
 	return size;
 }
 
-static bool testObjectVisibility(size_t index, const Camera& camera) {
-	if ((camera.mode == LOCK_PLANET_CAM || camera.mode == LOCK_BARY_CAM) &&
-		index == camera.eyeIndex && index != camera.atIndex)
-		return false;
-	double longestPossibleAxisLength = glm::length(frameBodies[index]->scale);
-	double angularSize = 2.0 * atan2(longestPossibleAxisLength, glm::distance(camera.position, frameBodies[index]->position));
-	if (windowHeight * angularSize / camera.FOV < 0.5) {
-		return false;
-	}
-	return true;
-}
-
-static bool testObjectVisibility(const std::shared_ptr<GravityBody>& object, const Camera& camera) {
-	if ((camera.mode == LOCK_PLANET_CAM || camera.mode == LOCK_BARY_CAM) &&
-		object == frameBodies[camera.eyeIndex] && object != frameBodies[camera.atIndex])
-		return false;
-	double longestPossibleAxisLength = glm::length(object->scale);
-	double angularSize = 2.0 * atan2(longestPossibleAxisLength, glm::distance(camera.position, object->position));
-	if (windowHeight * angularSize / camera.FOV < 0.5) {
-		return false;
-	}
-	return true;
-}
-
+/**
+ * @brief Applies flight input to a free-moving camera.
+ * 
+ * @param [in, out] eye Active camera
+ */
 static void updateFreeCam(Camera& eye) {
 	if (&eye == &camera)
 		flyCam(window);
 }
 
+/**
+ * @brief Positions and orients a camera locked to one or two bodies.
+ *
+ * @param [in, out] eye Active camera
+ */
 static void updateLockCam(Camera& eye) {
 	rollCamera(eye, window);
 
@@ -336,30 +352,45 @@ static void updateLockCam(Camera& eye) {
 		std::shared_ptr<GravityBody> body = frameBodies[eye.atIndex];
 		if (eye.eyeIndex == -1 || eye.eyeIndex == eye.atIndex) {
 			if (body->parentIndex < frameBodies.size() && overheadLock) {
-				const std::shared_ptr<GravityBody>& parent = frameBodies[body->parentIndex];
+				// camera faces top-down relative to target's ecliptic
+				const std::shared_ptr<GravityBody>& parent =
+					frameBodies[body->parentIndex];
 				Barycenter* bodyBary = body->barycenter;
 				Barycenter* parentBary = parent->barycenter;
-				const glm::dvec3 bodyPosition = bodyBary ? bodyBary->position(frameBodies) : body->position;
-				const glm::dvec3 bodyVelocity = bodyBary ? bodyBary->velocity(frameBodies) : body->velocity;
-				const glm::dvec3 parentPosition = parentBary ? parentBary->position(frameBodies) : parent->position;
-				const glm::dvec3 parentVelocity = parentBary ? parentBary->velocity(frameBodies) : parent->velocity;
+				const glm::dvec3 bodyPosition = bodyBary ?
+					bodyBary->position(frameBodies) : body->position;
+				const glm::dvec3 bodyVelocity = bodyBary ?
+					bodyBary->velocity(frameBodies) : body->velocity;
+				const glm::dvec3 parentPosition = parentBary ?
+					parentBary->position(frameBodies) : parent->position;
+				const glm::dvec3 parentVelocity = parentBary ?
+					parentBary->velocity(frameBodies) : parent->velocity;
 				eye.right = glm::normalize(bodyPosition - parentPosition);
 				eye.up = glm::normalize(bodyVelocity - parentVelocity);
 				eye.direction = glm::cross(eye.up, eye.right);
 				eye.right = glm::cross(eye.direction, eye.up);
 			}
 			Barycenter* bary = body->barycenter;
+			// camera centered around either the target itself or a barycenter
 			if (eye.mode == LOCK_BARY_CAM && bary)
-				eye.position = bary->position(frameBodies) - eye.lockDistanceFactor * body->radius * eye.direction;
+				eye.position = bary->position(frameBodies) - 
+					eye.lockDistanceFactor * body->radius * eye.direction;
 			else
-				eye.position = body->position - eye.lockDistanceFactor * body->radius * eye.direction;
+				eye.position = body->position - 
+					eye.lockDistanceFactor * body->radius * eye.direction;
 		}
 		else {
+			// camera always faces from the observer to the target
 			eye.watchFrom(body, frameBodies[eye.eyeIndex]);
 		}
 	}
 }
 
+/**
+ * @brief Applies flight input to a gravity-bound camera object.
+ * 
+ * @param [in, out] eye Active camera
+ */
 static void updateGravCam(Camera& eye) {
 	if (hasPhysics) {
 		std::shared_ptr<GravityBody> camBody = bodies[eye.eyeIndex];
@@ -374,6 +405,12 @@ static void updateGravCam(Camera& eye) {
 	}
 }
 
+/** 
+ * @brief Applies user or simulation updates to
+ * camera position and orientation.
+ * 
+ * @param [in, out] eye Camera to be updated
+ */
 static void updateCamera(Camera& eye) {
 	switch (eye.mode) {
 	case FREE_CAM:
@@ -389,6 +426,7 @@ static void updateCamera(Camera& eye) {
 	}
 }
 
+/** @brief Draws the simple quad. */
 static void drawQuad() {
 	glBindVertexArray(quadVAO);
 	glBindBuffer(GL_ARRAY_BUFFER, quadVBO);
@@ -396,8 +434,13 @@ static void drawQuad() {
 	glBindVertexArray(0);
 }
 
+/**
+ * @brief Draws star sprites as instanced billboards.
+ * 
+ * @param [in] camera Viewpoint for rendering
+ * @param [in] windowSize Window dimensions in pixels
+ */
 static void renderBillboards(Camera& camera, glm::ivec2 windowSize) {
-	// configure shader
 	glUseProgram(spriteShader.index);
 
 	// update camera
@@ -427,130 +470,11 @@ static void renderBillboards(Camera& camera, glm::ivec2 windowSize) {
 	glDrawArraysInstanced(GL_TRIANGLES, 0, 6, numStars);
 }
 
-static void renderTrails(Camera& camera) {
-	// clean trail buffer
-	trailVertices.clear();
-	trailAlphas.clear();
-
-	glUseProgram(trailShader.index);
-
-	for (const std::shared_ptr<GravityBody>& body : frameBodies) {
-		if (testObjectVisibility(body, camera)) {
-			// axis
-			glm::dvec3 axisOfRotation(0.0, 1.0, 0.0);
-			axisOfRotation = body->rotQuat * axisOfRotation;
-
-			trailVertices.push_back(2 * body->radius * axisOfRotation);
-			trailVertices.push_back(-2 * body->radius * axisOfRotation);
-			trailAlphas.push_back(1.0f);
-			trailAlphas.push_back(1.0f);
-
-			trailVertices.push_back(glm::dvec3(0.0));
-			trailVertices.push_back(2.0 * body->radius * glm::normalize(body->torque));
-			trailAlphas.push_back(1.0f);
-			trailAlphas.push_back(1.0f);
-
-			trailVertices.push_back(glm::dvec3(0.0));
-			trailVertices.push_back(2.0 * body->radius * glm::normalize(body->angularMomentum));
-			trailAlphas.push_back(1.0f);
-			trailAlphas.push_back(1.0f);
-		}
-
-		if (body->trail) {
-			// orbit
-			trailVertices.insert(trailVertices.end(), body->trail->begin(), body->trail->end());
-			for (size_t j = body->trail->size(); j > 0; j--)
-				trailAlphas.push_back(1.0f);
-		}
-
-		Barycenter* bary = body->barycenter;
-		if (bary && bary->primaryOrbit) {
-			// orbit of primary about its own system barycenter
-			trailVertices.insert(trailVertices.end(), bary->primaryOrbit->begin(), bary->primaryOrbit->end());
-			for (size_t j = bary->primaryOrbit->size(); j > 0; j--)
-				trailAlphas.push_back(1.0f);
-		}
-	}
-
-	glBindVertexArray(trailVAO);
-	glBindBuffer(GL_ARRAY_BUFFER, trailVBO);
-	if (trailVertices.size() * sizeof(glm::vec3) > trailCapacity) {
-		glBufferData(GL_ARRAY_BUFFER, trailVertices.size() * sizeof(glm::vec3), nullptr, GL_DYNAMIC_DRAW);
-		trailCapacity = (GLsizei)(trailVertices.size() * sizeof(glm::vec3));
-	}
-	glBufferSubData(GL_ARRAY_BUFFER, 0, trailVertices.size() * sizeof(glm::vec3), trailVertices.data());
-
-	glEnableVertexAttribArray(0); // Assuming location 0 for positions
-	glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, sizeof(glm::vec3), 0);
-
-	glBindBuffer(GL_ARRAY_BUFFER, trailAlphaBuf);
-	glBufferData(GL_ARRAY_BUFFER, trailAlphas.size() * sizeof(float), trailAlphas.data(), GL_DYNAMIC_DRAW);
-
-	glEnableVertexAttribArray(1); // Assuming location 1 for alphas
-	glVertexAttribPointer(1, 1, GL_FLOAT, GL_FALSE, sizeof(float), 0);
-
-	GLint offset = 0;
-
-	for (const std::shared_ptr<GravityBody>& body : frameBodies) {
-		glm::mat4 modelMatrix(1.0f);
-		glm::vec3 color = body->trail ? body->trail->color : glm::vec3(1.0);
-
-		glUniform3fv(trailShader.uniforms[OBJ_COLOR], 1, &color[0]);
-
-		// set camera
-		Camera tempCam = camera;
-		tempCam.position -= body->position;
-		glm::mat4 view = tempCam.viewMatrix();
-		setPV(trailShader, projection, view);
-
-		// axis
-		if (testObjectVisibility(body, camera)) {
-			glUniformMatrix4fv(trailShader.M, 1, GL_FALSE, &modelMatrix[0][0]);
-			glDrawArrays(GL_LINE_STRIP, offset, 6);
-			offset += 6;
-		}
-
-		if (body->trail) {
-			size_t parentIndex = body->trail->parentIndex;
-
-			// orbit
-			if (body->parentIndex != -1) {
-				glm::mat4 rotate = relativeRotationalMatrix(frameBodies, body, frameBodies[parentIndex], true);
-
-				Barycenter* parentBary = frameBodies[body->parentIndex]->barycenter;
-
-				modelMatrix = glm::translate(glm::dmat4(1.0), 
-					parentBary ? 
-					parentBary->position(frameBodies) - body->position :
-					frameBodies[parentIndex]->position - body->position);
-
-				modelMatrix *= rotate;
-			}
-
-			glUniformMatrix4fv(trailShader.M, 1, GL_FALSE, &modelMatrix[0][0]);
-
-			glDrawArrays(GL_LINE_STRIP, offset, (GLsizei)body->trail->size());
-			offset += (GLint)body->trail->size();
-		}
-
-		// additional orbit for primary of a barycenter
-		Barycenter* bary = body->barycenter;
-		if (bary && bary->primaryOrbit) {
-			modelMatrix = glm::translate(glm::dmat4(1.0), bary->position(frameBodies) - body->position);
-
-			glUniform3fv(trailShader.uniforms[OBJ_COLOR], 1, &(bary->primaryOrbit->color)[0]);
-			glUniformMatrix4fv(trailShader.M, 1, GL_FALSE, &modelMatrix[0][0]);
-
-			glDrawArrays(GL_LINE_STRIP, offset, (GLsizei)bary->primaryOrbit->size());
-			offset += (GLint)bary->primaryOrbit->size();
-		}
-	}
-
-	glDisableVertexAttribArray(0);
-	glDisableVertexAttribArray(1);
-	glBindVertexArray(0); // Unbind VAO
-}
-
+/**
+ * @brief Renders the sky, bodies, attached entities, and trails.
+ * 
+ * @param [in] camera Viewpoint for rendering
+ */
 static void render(Camera& camera) {
 	glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 
@@ -580,24 +504,34 @@ static void render(Camera& camera) {
 
 	// render gravity bodies
 	for (size_t i = 0; i < frameBodies.size(); ++i) {
-		if (testObjectVisibility(i, camera)) {
+		if (camera.testObjectVisibility(i)) {
+			/**
+			 * transformation matrix applied CPU-side
+			 * 
+			 * note: necessary to retain accuracy of vertex placement and
+			 * avoid z-fighting on astronomical scales
+			 */ 
 			glm::dvec3 bodyPos = frameBodies[i]->position;
 			glm::mat4 relativeViewMat = camera.viewMatrix(camera.position - bodyPos);
 			glm::vec3 relativeViewPos = camera.position - bodyPos;
+			// GPU receives body and light position in view space
 			glUniform3fv(shader.uniforms[VIEW_POS], 1, &relativeViewPos[0]);
 			glUniform3fv(shader.uniforms[LIGHT_POS], 1, &(lightPos - glm::vec3(bodyPos))[0]);
 
+			// shadows
 			if (i != 0)
 				renderEclipses(shader, frameBodies[i], i);
 			else
 				glUniform1i(shader.uniforms[NUM_OCCLUDERS], 0);
 			renderShadowMap(shader, frameBodies[i]);
 
+			// push to render pipeline
 			setPV(shader, projection, relativeViewMat);
 			frameBodies[i]->draw(shader, MODE_TEX);
+
+			glUniform1i(shader.uniforms[USE_SHADOW_MAP], 0);
 		}
 	}
-	glUniform1i(shader.uniforms[USE_SHADOW_MAP], 0);
 
 	// get entities in order of increasing proximity to the camera
 	std::map<double, std::shared_ptr<Entity>> orderedEntities;
@@ -615,24 +549,23 @@ static void render(Camera& camera) {
 
 		glm::mat4 relativeView = camera.viewMatrix(camera.position - bodyPos);
 		glUniform3fv(shader.uniforms[LIGHT_POS], 1, &(lightPos - glm::vec3(bodyPos))[0]);
+		
+		// shadows
+		//renderEclipses(shader, entity);
 
-		renderEclipses(shader, entity);
-
-		setPV(shader, projection, relativeView);
-
-		glm::dmat4 rootMatrix = glm::dmat4(1.0);
-		if (entity->root)
-			rootMatrix = glm::dmat4(entity->root->rotQuat);
-
-		const double angularSize = 2.0 * atan2(glm::length(entity->scale), glm::distance(camera.position, bodyPos));
+		double angularSize = camera.calcAngularSize(entity);
 		if (windowHeight * angularSize / camera.FOV >= 0.5)
 			renderShadowMap(shader, entity);
 
-		entity->draw(shader, MODE_TEX, rootMatrix);
+		// push to render pipeline
+		setPV(shader, projection, relativeView);
+		entity->draw(shader, MODE_TEX);
+
+		glUniform1i(shader.uniforms[USE_SHADOW_MAP], 0);
 	}
-	glUniform1i(shader.uniforms[USE_SHADOW_MAP], 0);
 }
 
+/** @brief Renders the picture-in-picture secondary view. */
 static void renderPIP() {
 	// update frame buffer
 	glBindFramebuffer(GL_FRAMEBUFFER, pipFBO);
@@ -642,16 +575,21 @@ static void renderPIP() {
 
 	// update texture buffer
 	glBindTexture(GL_TEXTURE_2D, pipTexture);
-	glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB, pipWidth, pipHeight, 0, GL_RGB, GL_UNSIGNED_BYTE, NULL);
-	glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, pipTexture, 0);
+	glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB, pipWidth, pipHeight,
+		0, GL_RGB, GL_UNSIGNED_BYTE, NULL);
+	glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0,
+		GL_TEXTURE_2D, pipTexture, 0);
 	glBindRenderbuffer(GL_RENDERBUFFER, pipDepthBuffer);
-	glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH_COMPONENT, pipWidth, pipHeight);
-	glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, pipDepthBuffer);
+	glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH_COMPONENT,
+		pipWidth, pipHeight);
+	glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT,
+		GL_RENDERBUFFER, pipDepthBuffer);
 
-	updateProjectionMatrix(pipCam, window);
+	pipCam.updateProjectionMatrix(window);
 	render(pipCam);
 	if (doStarSprites)
-		renderBillboards(pipCam, glm::ivec2(pipSize * windowWidth, pipSize * windowHeight));
+		renderBillboards(pipCam, 
+			glm::ivec2(pipSize * windowWidth, pipSize * windowHeight));
 
 	// return to screen buffer
 	glBindFramebuffer(GL_FRAMEBUFFER, 0);
@@ -661,7 +599,8 @@ static void renderPIP() {
 	glUseProgram(frameShader.index);
 
 	// adjust quad shape to occupy bottom right corner
-	glm::mat4 pipTransform = glm::translate(glm::mat4(1.0f), glm::vec3(1.0f - pipSize, -1.0f + pipSize, 0.0f));
+	glm::mat4 pipTransform = glm::translate(glm::mat4(1.0f),
+		glm::vec3(1.0f - pipSize, -1.0f + pipSize, 0.0f));
 	pipTransform = glm::scale(pipTransform, glm::vec3(pipSize, pipSize, 1.0f));
 	glUniformMatrix4fv(frameShader.M, 1, GL_FALSE, &pipTransform[0][0]);
 	glBindTexture(GL_TEXTURE_2D, pipTexture);
@@ -669,6 +608,7 @@ static void renderPIP() {
 	drawQuad();  // Assume a quad is already defined for rendering
 }
 
+/** @brief Builds and renders ImGui overlays. */
 static void drawGUI() {
 	ImGui_ImplOpenGL3_NewFrame();
 	ImGui_ImplGlfw_NewFrame();
@@ -681,7 +621,8 @@ static void drawGUI() {
 	// control menu
 	if (showWelcomeMenu) {
 		ImGui::SetNextWindowPos(ImVec2(padding, padding));
-		ImGui::Begin("Welcome to N-Body Simulator", &showWelcomeMenu, ImGuiWindowFlags_AlwaysAutoResize);
+		ImGui::Begin("Welcome to N-Body Simulator",
+			&showWelcomeMenu, ImGuiWindowFlags_AlwaysAutoResize);
 
 		ImGui::TextWrapped("Controls:");
 		ImGui::BulletText("WASD - Move the camera through space");
@@ -718,7 +659,8 @@ static void drawGUI() {
 
 	// target selector menu
 	if (showLockIndexMenu) {
-		ImGui::SetNextWindowPos(ImVec2(w1Pos.x, w1Pos.y + w1Size.y + padding));
+		ImGui::SetNextWindowPos(
+			ImVec2(w1Pos.x, w1Pos.y + w1Size.y + padding));
 
 		const char* windowTitle;
 		switch (camera.mode) {
@@ -796,6 +738,7 @@ static void drawGUI() {
 		ImGui::End();
 	}
 
+	// draw the toolbar or the active tool
 	switch (toolbarState) {
 		case STATE_DEFAULT:
 			drawToolbar(&toolbarState, largeFont);
@@ -817,6 +760,7 @@ static void drawGUI() {
 	ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
 }
 
+/** @brief Takes a snapshot of the physics engine for rendering. */
 static void updateRenderContext() {
 	physicsStart.notify_one(); // if the physics thread is waiting, signal to go
 
@@ -838,19 +782,13 @@ static void updateRenderContext() {
 		}
 	}
 
-	if (!doTrails && trailVertices.size() > 0) {
-		for (const std::shared_ptr<GravityBody>& body : bodies) {
-			if (body->trail)
-				body->trail->queue.clear();
-		}
-		trailVertices = std::vector<glm::vec3>();
-		trailAlphas = std::vector<float>();
-	}
-
 	if (doTrails)
 		updateTrails(frameBodies);
+	else
+		clearTrails();
 }
 
+/** @brief Schedules frame rendering, camera updates, I/O, physics samples. */
 void renderLoop() {
 	Clock::time_point lastFrameTime = Clock::now();
 	Clock::time_point currentTime = Clock::now();
@@ -870,7 +808,7 @@ void renderLoop() {
 					updateRenderContext();
 
 				updateCamera(camera);
-				updateProjectionMatrix(camera, window);
+				camera.updateProjectionMatrix(window);
 				render(camera);
 				if (doStarSprites)
 					renderBillboards(camera, glm::ivec2(windowWidth, windowHeight));

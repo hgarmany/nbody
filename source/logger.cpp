@@ -16,7 +16,12 @@ std::vector<std::pair<astronomical_data, std::function<void(std::ostream&, char)
 	{ TORQUE,          [&](std::ostream& os, char dem) { os << "torque" << dem; } },
 };
 
-Logger::Logger(const std::filesystem::path& filePath, size_t body, uint16_t data) {
+/** @brief Opens a log file and emits headings for the selected data fields. */
+Logger::Logger(
+	const std::filesystem::path& filePath,
+	size_t body,
+	uint16_t data)
+{
 	this->body = body;
 	captureData = data;
 	outFile.open(filePath);
@@ -43,15 +48,18 @@ Logger::Logger(const std::filesystem::path& filePath, size_t body, uint16_t data
 	enabled = true;
 }
 
+/** @brief Closes the log file when the logger is destroyed. */
 Logger::~Logger() {
 	if (outFile.is_open())
 		outFile.close();
 }
 
+/** @brief Appends a predicate that gates logger output. */
 void Logger::addCondition(logCondition condition) {
 	conditions.push_back(condition);
 }
 
+/** @brief Formats one timestamped row of selected state and orbital data. */
 void Logger::writeLog(glm::float64 timeStamp) {
 	glm::float64 
 		semiMajorAxis = 0.0,
@@ -62,6 +70,7 @@ void Logger::writeLog(glm::float64 timeStamp) {
 		inclination = 0.0,
 		meanAnomaly = 0.0;
 
+	// derive osculating orbital elements in the configured parent/barycenter frame
 	if (captureData && ORBIT_PROPERTIES && bodies[body]->parentIndex < bodies.size()) {
 		glm::dvec3 r0, r1, velParent, velOrbiter;
 		glm::float64 parentMass;
@@ -69,7 +78,8 @@ void Logger::writeLog(glm::float64 timeStamp) {
 		const std::shared_ptr<GravityBody>& parent = bodies[bodies[body]->parentIndex];
 		if (parent->barycenter) {
 			// replace parent object parameters with those of its barycenter
-			// i.e. a planet with a massive moon where we wish to see the moon's orbit relative to the COM
+			// i.e. a planet with a massive moon where we wish to see
+			// the moon's orbit relative to the COM
 			Barycenter* bary = parent->barycenter;
 			r0 = bary->position(bodies);
 			velParent = bary->velocity(bodies);
@@ -83,7 +93,8 @@ void Logger::writeLog(glm::float64 timeStamp) {
 
 		if (bodies[body]->barycenter) {
 			// replace orbiter object parameters with those of its barycenter
-			// i.e. a planet with a massive moon that we wish to track as a single object orbiting a star
+			// i.e. a planet with a massive moon that we wish to track
+			// as a single object orbiting a star
 			Barycenter* bary = bodies[body]->barycenter;
 			r1 = bary->position(bodies);
 			velOrbiter = bary->velocity(bodies);
@@ -99,43 +110,60 @@ void Logger::writeLog(glm::float64 timeStamp) {
 		glm::float64 distance = glm::length(position);
 		glm::float64 speed = glm::length(velocity);
 
-		const glm::float64 orbiterMass = bodies[body]->barycenter ? bodies[body]->barycenter->mass(bodies) : bodies[body]->mass;
+		const glm::float64 orbiterMass =
+			bodies[body]->barycenter ?
+			bodies[body]->barycenter->mass(bodies) :
+			bodies[body]->mass;
 		const glm::float64 parentOffset = distance * orbiterMass / parentMass;
-		const glm::float64 apparentMass = parentMass * distance * distance / ((distance + parentOffset) * (distance + parentOffset));
+		const glm::float64 apparentMass = parentMass * distance * distance /
+			((distance + parentOffset) * (distance + parentOffset));
 		glm::float64 gravParam = G * apparentMass;
 
 		glm::dvec3 orbitalMomentum = glm::cross(position, velocity);
 		glm::dvec3 h_hat = glm::normalize(orbitalMomentum);
-		glm::dvec3 eccVector = glm::cross(velocity, orbitalMomentum) / gravParam - position / distance;
+		glm::dvec3 eccVector =
+			glm::cross(velocity, orbitalMomentum) / gravParam
+			- position / distance;
 
 		eccentricity = glm::length(eccVector);
 		glm::dvec3 e_hat = glm::normalize(eccVector);
 
 		semiMajorAxis = 1.0 / (2.0 / distance - speed * speed / gravParam);
 
-		period = 2 * pi * sqrt(semiMajorAxis * semiMajorAxis * semiMajorAxis / gravParam);
+		period = 2 * pi *
+			sqrt(semiMajorAxis * semiMajorAxis * semiMajorAxis / gravParam);
 
 		size_t grandparent_i = parent->parentIndex;
 		if (grandparent_i >= bodies.size()) {
-			inclination = acos(orbitalMomentum.y / glm::length(orbitalMomentum));
+			inclination =
+				acos(orbitalMomentum.y / glm::length(orbitalMomentum));
 		}
 		else {
-			const std::shared_ptr<GravityBody>& grandparent = bodies[grandparent_i];
-			const glm::dvec3 gpPos = grandparent->barycenter ?
-				grandparent->barycenter->position(bodies) : grandparent->position;
-			const glm::dvec3 gpVel = grandparent->barycenter ?
-				grandparent->barycenter->velocity(bodies) : grandparent->velocity;
+			const std::shared_ptr<GravityBody>& grandparent =
+				bodies[grandparent_i];
+			const glm::dvec3 gpPos =
+				grandparent->barycenter ?
+				grandparent->barycenter->position(bodies) :
+				grandparent->position;
+			const glm::dvec3 gpVel =
+				grandparent->barycenter ?
+				grandparent->barycenter->velocity(bodies) :
+				grandparent->velocity;
 
 			const glm::dvec3 p2gpPosition = r0 - gpPos;
 			const glm::dvec3 p2gpVelocity = velParent - gpVel;
 
-			glm::dvec3 parentOrbitalMomentum = glm::cross(p2gpPosition, p2gpVelocity);
+			glm::dvec3 parentOrbitalMomentum =
+				glm::cross(p2gpPosition, p2gpVelocity);
 			inclination = acos(glm::clamp(
-				glm::dot(orbitalMomentum, glm::normalize(parentOrbitalMomentum)) / glm::length(orbitalMomentum),
+				glm::dot(orbitalMomentum,
+					glm::normalize(parentOrbitalMomentum)) /
+						glm::length(orbitalMomentum),
 				-1.0, 1.0));
 		}
 	}
 
+	// emit selected quantities in the same order as the file header.
 	std::vector<std::pair<astronomical_data, std::function<void(std::ostream&)>>> logHandlers = {
 		{ SEMI_MAJOR_AXIS, [&](std::ostream& os) { os << semiMajorAxis << (isCSV ? ',' : '\t'); } },
 		{ ECCENTRICITY,    [&](std::ostream& os) { os << eccentricity << (isCSV ? ',' : '\t'); } },

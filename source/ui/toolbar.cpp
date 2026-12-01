@@ -3,8 +3,10 @@
 #include "../physics/physics.h"
 #include "../util.h"
 
+/** @brief Draws tool buttons and updates the selected toolbar state. */
 void drawToolbar(uint8_t* state, ImFont* font) {
-	ImGui::SetNextWindowPos(ImVec2(ImGui::GetIO().DisplaySize.x - 100 - 2 * padding, padding), ImGuiCond_Always);
+	float xPos = ImGui::GetIO().DisplaySize.x - 100 - 2 * padding;
+	ImGui::SetNextWindowPos(ImVec2(xPos, padding), ImGuiCond_Always);
 
 	ImGui::PushFont(font);
 	ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
@@ -30,7 +32,8 @@ void drawToolbar(uint8_t* state, ImFont* font) {
 	ImGui::PopStyleVar();
 	ImGui::PopFont();
 
-	ImGui::SetNextWindowPos(ImVec2(ImGui::GetIO().DisplaySize.x - 50 - padding, padding), ImGuiCond_Always);
+	xPos = ImGui::GetIO().DisplaySize.x - 50 - padding;
+	ImGui::SetNextWindowPos(ImVec2(xPos, padding), ImGuiCond_Always);
 
 	ImGui::PushFont(font);
 	ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
@@ -57,6 +60,7 @@ void drawToolbar(uint8_t* state, ImFont* font) {
 	ImGui::PopFont();
 }
 
+/** @brief Draw sandbox controls. */
 void drawSandboxDialog(uint8_t* state) {
 	// sandbox controller
 	bool sandboxOpen = true;
@@ -67,12 +71,15 @@ void drawSandboxDialog(uint8_t* state) {
 
 	float timeStepLog = (float)log10(timeStep);
 
+	// apply simulation controls and convert the logarithmic slider to seconds
 	ImGui::Checkbox("Physics", &hasPhysics);
 	ImGui::Text("Time Step (Logarithmic)");
 	ImGui::SliderFloat("##timestep", &timeStepLog, 0, 10);
 	ImGui::Checkbox("Trails", &doTrails);
 
-	ImGui::SetWindowPos(ImVec2(ImGui::GetIO().DisplaySize.x - ImGui::GetWindowSize().x - padding, padding), ImGuiCond_Always);
+	float xPos = ImGui::GetIO().DisplaySize.x
+		- ImGui::GetWindowSize().x - padding;
+	ImGui::SetWindowPos(ImVec2(xPos, padding), ImGuiCond_Always);
 
 	ImGui::End();
 	if (!sandboxOpen)
@@ -81,6 +88,7 @@ void drawSandboxDialog(uint8_t* state) {
 	timeStep = pow(10.0, (double)timeStepLog);
 }
 
+/** @brief Draw physics controls. */
 void drawPhysicsDialog(uint8_t* state) {
 	// physics controller
 	bool physicsSettingsOpen = true;
@@ -91,12 +99,15 @@ void drawPhysicsDialog(uint8_t* state) {
 
 	float timeStepLog = (float)log10(timeStep);
 
+	// apply simulation controls and convert the logarithmic slider to seconds
 	ImGui::Checkbox("Physics", &hasPhysics);
 	ImGui::Text("Time Step (Logarithmic)");
 	ImGui::SliderFloat("##timestep", &timeStepLog, 0, 10);
 	ImGui::Checkbox("Trails", &doTrails);
 
-	ImGui::SetWindowPos(ImVec2(ImGui::GetIO().DisplaySize.x - ImGui::GetWindowSize().x - padding, padding), ImGuiCond_Always);
+	float xPos = ImGui::GetIO().DisplaySize.x
+		- ImGui::GetWindowSize().x - padding;
+	ImGui::SetWindowPos(ImVec2(xPos, padding), ImGuiCond_Always);
 
 	ImGui::End();
 	if (!physicsSettingsOpen)

@@ -6,8 +6,14 @@ class TwoBodyBarycenter : public Barycenter {
 protected:
 	size_t secondary;
 public:
+	/** @brief Create a center-of-mass group from two body indices. */
 	TwoBodyBarycenter(size_t a, size_t b);
 
+	/**
+	 * @brief Set the secondary member of the pair.
+	 * 
+	 * @param [in] secondary Index of the secondary body
+	 */
 	void add(size_t secondary) {
 		this->secondary = secondary;
 	}
@@ -28,8 +34,14 @@ public:
 	ComplexBarycenter(size_t primary, std::vector<size_t> secondaries);
 	ComplexBarycenter(std::vector<size_t> indices);
 
+	/**
+	 * @brief Add a secondary member to the barycentric complex.
+	 * 
+	 * @param [in] secondary Index of the secondary body
+	 */
 	void add(size_t secondary) {
-		if (std::find(secondaries.begin(), secondaries.end(), secondary) == secondaries.end())
+		if (std::find(secondaries.begin(), secondaries.end(), secondary) ==
+			secondaries.end())
 			secondaries.push_back(secondary);
 	}
 

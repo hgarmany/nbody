@@ -2,6 +2,14 @@
 #include <cstdlib>
 #include <cctype>
 
+/**
+ * @brief Parses up to n signed integers separated by the requested delimiter.
+ * 
+ * @param [in] string Processed text
+ * @param [out] out Integer buffer
+ * @param [in] n Size of buffer
+ * @param [in] dem Delimiter character
+ */
 size_t getIntsFromString(const char* string, int* out, size_t n, char dem) {
 	size_t i = 0;
 
@@ -16,6 +24,15 @@ size_t getIntsFromString(const char* string, int* out, size_t n, char dem) {
 	return i;
 }
 
+/**
+ * @brief Parses up to n floating-point values separated by
+ *        the requested delimiter.
+ * 
+ * @param [in] string Processed text
+ * @param [out] out Float buffer
+ * @param [in] n Size of buffer
+ * @param [in] dem Delimiter character
+ */
 size_t getFloatsFromString(const char* string, float* out, size_t n, char dem) {
 	size_t i = 0;
 
@@ -30,6 +47,7 @@ size_t getFloatsFromString(const char* string, float* out, size_t n, char dem) {
 	return i;
 }
 
+/** @brief Estimates ellipse perimeter. */
 double ellipsePerimeter(double semiMajorAxis, float eccentricity) {
 	double semiMinorAxis = semiMajorAxis * sqrt(1 - eccentricity * eccentricity);
 

@@ -19,8 +19,10 @@ public:
 	static std::shared_ptr<Entity> skybox;
 
 	glm::dmat4 modelMatrix;
-	glm::dquat rotQuat; // quaternion representation of orientation, rotates body to world frame
-	glm::dvec3 position, prevPosition, velocity, acceleration; // linear motion characteristics, world frame
+	// quaternion representation of orientation, rotates body to world frame
+	glm::dquat rotQuat;
+	// linear motion characteristics, world frame
+	glm::dvec3 position, prevPosition, velocity, acceleration;
 	glm::dvec3 scale;
 	size_t modelIndex;
 	std::shared_ptr<Entity> root;
@@ -41,9 +43,10 @@ public:
 
 	//glm::dvec3 updateRotationMatrix();
 	glm::dmat4 updateMatrix(bool doScale = true);
-	void draw(Shader& shader, uint8_t mode, glm::dmat4 rootMatrix = glm::dmat4(1.0));
+	void draw(Shader& shader, uint8_t mode);
 
 	virtual ~Entity() {}
 };
 
+// simulation entities and their rendering snapshots
 extern std::vector<std::shared_ptr<Entity>> entities, frameEntities;

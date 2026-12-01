@@ -7,6 +7,7 @@
 
 using logCondition = std::function<bool(size_t)>;
 
+/** @brief Writes selected body state and orbital properties to a file. */
 class Logger {
 private:
 	std::ofstream outFile;
@@ -17,7 +18,10 @@ private:
 
 	void writeLog(glm::float64 timeStamp);
 public:
-	Logger(const std::filesystem::path& filePath, size_t body, uint16_t data = DATA_NONE);
+	Logger(
+		const std::filesystem::path& filePath,
+		size_t body,
+		uint16_t data = DATA_NONE);
 	~Logger();
 
 	void addCondition(logCondition condition);

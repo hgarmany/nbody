@@ -5,16 +5,19 @@
 
 std::vector<Model> Model::modelLibrary;
 
+/** @brief Write a mesh's vertices and triangle indices to test.obj. */
 void toOBJ(std::vector<GLfloat>& vertices, std::vector<GLuint>& faces) {
 	FILE* out;
 	fopen_s(&out, "test.obj", "w");
 
 	if (out) {
 		for (size_t i = 0; i < vertices.size(); i += 3) {
-			fprintf(out, "v %.4f %.4f %.4f\n", vertices[i], vertices[i + 1], vertices[i + 2]);
+			fprintf(out, "v %.4f %.4f %.4f\n",
+				vertices[i], vertices[i + 1], vertices[i + 2]);
 		}
 		for (size_t i = 0; i < faces.size(); i += 3) {
-			fprintf(out, "f %u %u %u\n", faces[i] + 1, faces[i + 1] + 1, faces[i + 2] + 1);
+			fprintf(out, "f %u %u %u\n",
+				faces[i] + 1, faces[i + 1] + 1, faces[i + 2] + 1);
 		}
 
 		fclose(out);
@@ -24,62 +27,50 @@ void toOBJ(std::vector<GLfloat>& vertices, std::vector<GLuint>& faces) {
 	}
 }
 
-Model::Model(
+void Model::initBasic(
 	std::vector<GLfloat>& verts, std::vector<GLuint>& indices,
-	std::vector<GLfloat>& normals, std::vector<GLfloat>& tex,
-	std::vector<GLfloat>& tan, std::vector<GLfloat>& bitan
-) {
-
+	std::vector<GLfloat>& normals, std::vector<GLfloat>& tex)
+{
 	glGenVertexArrays(1, &VAO);
 	glGenBuffers(1, &VBO);
 	glGenBuffers(1, &NorBuf);
-	glGenBuffers(1, &TexBuf);
 	glGenBuffers(1, &EBO);
 
 	glBindVertexArray(VAO);
 
-	// load vertex data
+	// load vertex position data
 	glBindBuffer(GL_ARRAY_BUFFER, VBO);
-	glBufferData(GL_ARRAY_BUFFER, verts.size() * sizeof(GLfloat), verts.data(), GL_STATIC_DRAW);
+	glBufferData(GL_ARRAY_BUFFER, verts.size() * sizeof(GLfloat),
+		verts.data(), GL_STATIC_DRAW);
 	glEnableVertexAttribArray(0);
-	glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 3 * sizeof(GLfloat), 0); // Position
+	glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 3 * sizeof(GLfloat), 0);
 
-	// load normals, generating new ones if they are unavailable
+	// generating new normals if they are unavailable
 	if (normals.size() == 0) {
 		normals = generateNormals(verts, indices);
 	}
 
+	// load normals
 	glBindBuffer(GL_ARRAY_BUFFER, NorBuf);
-	glBufferData(GL_ARRAY_BUFFER, normals.size() * sizeof(GLfloat), normals.data(), GL_STATIC_DRAW);
+	glBufferData(GL_ARRAY_BUFFER, normals.size() * sizeof(GLfloat),
+		normals.data(), GL_STATIC_DRAW);
 	glEnableVertexAttribArray(1);
-	glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, 0, 0); // Normals
+	glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, 0, 0);
 
-	// load uv mapping
-	glBindBuffer(GL_ARRAY_BUFFER, TexBuf);
-	glBufferData(GL_ARRAY_BUFFER, tex.size() * sizeof(GLfloat), tex.data(), GL_STATIC_DRAW);
-	glEnableVertexAttribArray(2);
-	glVertexAttribPointer(2, 2, GL_FLOAT, GL_FALSE, 0, 0); // Texture coordinates
-
-	// load tangent and bitangent data if they exist
-	if (tan.size() > 0) {
-		glGenBuffers(1, &TanBuf);
-		glBindBuffer(GL_ARRAY_BUFFER, TanBuf);
-		glBufferData(GL_ARRAY_BUFFER, tan.size() * sizeof(GLfloat), tan.data(), GL_STATIC_DRAW);
-		glEnableVertexAttribArray(3);
-		glVertexAttribPointer(3, 3, GL_FLOAT, GL_FALSE, 0, 0);
+	// load uv mapping - textures
+	if (tex.size()) {
+		glGenBuffers(1, &TexBuf);
+		glBindBuffer(GL_ARRAY_BUFFER, TexBuf);
+		glBufferData(GL_ARRAY_BUFFER, tex.size() * sizeof(GLfloat),
+			tex.data(), GL_STATIC_DRAW);
+		glEnableVertexAttribArray(2);
+		glVertexAttribPointer(2, 2, GL_FLOAT, GL_FALSE, 0, 0);
 	}
 
-	if (bitan.size() > 0) {
-		glGenBuffers(1, &BitanBuf);
-		glBindBuffer(GL_ARRAY_BUFFER, BitanBuf);
-		glBufferData(GL_ARRAY_BUFFER, bitan.size() * sizeof(GLfloat), bitan.data(), GL_STATIC_DRAW);
-		glEnableVertexAttribArray(4);
-		glVertexAttribPointer(4, 3, GL_FLOAT, GL_FALSE, 0, 0);
-	}
-
-
+	// load face data
 	glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, EBO);
-	glBufferData(GL_ELEMENT_ARRAY_BUFFER, indices.size() * sizeof(GLuint), indices.data(), GL_STATIC_DRAW);
+	glBufferData(GL_ELEMENT_ARRAY_BUFFER, indices.size() * sizeof(GLuint),
+		indices.data(), GL_STATIC_DRAW);
 
 	numFaces = (GLsizei)indices.size();
 }
@@ -88,44 +79,43 @@ Model::Model(
 	std::vector<GLfloat>& verts, std::vector<GLuint>& indices,
 	std::vector<GLfloat>& normals, std::vector<GLfloat>& tex
 ) {
-
-	glGenVertexArrays(1, &VAO);
-	glGenBuffers(1, &VBO);
-	glGenBuffers(1, &NorBuf);
-	glGenBuffers(1, &EBO);
-
-	glBindVertexArray(VAO);
-
-	glBindBuffer(GL_ARRAY_BUFFER, VBO);
-	glBufferData(GL_ARRAY_BUFFER, verts.size() * sizeof(GLfloat), verts.data(), GL_STATIC_DRAW);
-	glEnableVertexAttribArray(0);
-	glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 3 * sizeof(GLfloat), 0); // Position
-
-	if (normals.size() == 0) {
-		normals = generateNormals(verts, indices);
-	}
-
-	glBindBuffer(GL_ARRAY_BUFFER, NorBuf);
-	glBufferData(GL_ARRAY_BUFFER, normals.size() * sizeof(GLfloat), normals.data(), GL_STATIC_DRAW);
-	glEnableVertexAttribArray(1);
-	glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, 0, 0); // Normals
-
-	if (tex.size()) {
-		glGenBuffers(1, &TexBuf);
-		glBindBuffer(GL_ARRAY_BUFFER, TexBuf);
-		glBufferData(GL_ARRAY_BUFFER, tex.size() * sizeof(GLfloat), tex.data(), GL_STATIC_DRAW);
-		glEnableVertexAttribArray(2);
-		glVertexAttribPointer(2, 2, GL_FLOAT, GL_FALSE, 0, 0); // Texture coordinates
-	}
-
-	glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, EBO);
-	glBufferData(GL_ELEMENT_ARRAY_BUFFER, indices.size() * sizeof(GLuint), indices.data(), GL_STATIC_DRAW);
-
-	numFaces = (GLsizei)indices.size();
+	initBasic(verts, indices, normals, tex);
 }
 
-std::vector<GLfloat> Model::generateNormals(std::vector<GLfloat>& verts, std::vector<GLuint>& indices) {
-	size_t numFaces = indices.size() / 3;  // Each vertex has 3 components (x, y, z)
+Model::Model(
+	std::vector<GLfloat>& verts, std::vector<GLuint>& indices,
+	std::vector<GLfloat>& normals, std::vector<GLfloat>& tex,
+	std::vector<GLfloat>& tan, std::vector<GLfloat>& bitan
+) {
+	initBasic(verts, indices, normals, tex);
+
+	// load tangent and bitangent data if they exist
+	if (tan.size() > 0) {
+		glGenBuffers(1, &TanBuf);
+		glBindBuffer(GL_ARRAY_BUFFER, TanBuf);
+		glBufferData(GL_ARRAY_BUFFER, tan.size() * sizeof(GLfloat),
+			tan.data(), GL_STATIC_DRAW);
+		glEnableVertexAttribArray(3);
+		glVertexAttribPointer(3, 3, GL_FLOAT, GL_FALSE, 0, 0);
+	}
+
+	if (bitan.size() > 0) {
+		glGenBuffers(1, &BitanBuf);
+		glBindBuffer(GL_ARRAY_BUFFER, BitanBuf);
+		glBufferData(GL_ARRAY_BUFFER, bitan.size() * sizeof(GLfloat),
+			bitan.data(), GL_STATIC_DRAW);
+		glEnableVertexAttribArray(4);
+		glVertexAttribPointer(4, 3, GL_FLOAT, GL_FALSE, 0, 0);
+	}
+}
+
+/** @brief Accumulates face normals and normalizes them at each mesh vertex. */
+std::vector<GLfloat> Model::generateNormals(
+	std::vector<GLfloat>& verts,
+	std::vector<GLuint>& indices)
+{
+	// each vertex has 3 components (x, y, z)
+	size_t numFaces = indices.size() / 3;
 	size_t numVerts = verts.size();
 
 	// Initialize normals to zero
@@ -151,7 +141,8 @@ std::vector<GLfloat> Model::generateNormals(std::vector<GLfloat>& verts, std::ve
 		glm::vec3 edge2 = v2 - v0;
 
 		// Compute the normal of the triangle (cross product of edges)
-		glm::vec3 normal = glm::normalize(glm::cross(glm::normalize(edge1), glm::normalize(edge2)));
+		glm::vec3 normal = glm::normalize(
+			glm::cross(glm::normalize(edge1), glm::normalize(edge2)));
 
 		// Add the normal to the normals of the three vertices of this triangle
 		normals[3 * a] += normal.x;
@@ -179,7 +170,11 @@ std::vector<GLfloat> Model::generateNormals(std::vector<GLfloat>& verts, std::ve
 	return normals;
 }
 
+/**
+ * @brief Parses an OBJ file, build vertex attributes, and register its mesh.
+ */
 size_t Model::fromOBJ(std::string path) {
+	// read source positions, normals, texture coords, and face references
 	char buffer[100] = { 0 };
 
 	FILE* out;
@@ -229,7 +224,9 @@ size_t Model::fromOBJ(std::string path) {
 		}
 
 		// resize mesh to fit within a unit cube
-		GLfloat maxX = -FLT_MAX, minX = FLT_MAX, maxY = -FLT_MAX, minY = FLT_MAX, maxZ = -FLT_MAX, minZ = FLT_MAX;
+		GLfloat maxX = -FLT_MAX, minX = FLT_MAX;
+		GLfloat maxY = -FLT_MAX, minY = FLT_MAX;
+		GLfloat maxZ = -FLT_MAX, minZ = FLT_MAX;
 		for (size_t i = 0; i < vertices.size(); i += 3) {
 			if (vertices[i] > maxX)
 				maxX = vertices[i];
@@ -247,8 +244,11 @@ size_t Model::fromOBJ(std::string path) {
 				minZ = vertices[i + 2];
 		}
 
-		GLfloat scale = 2.0f / glm::max(maxX - minX, glm::max(maxY - minY, maxZ - minZ));
-		GLfloat centerX = (maxX + minX) * 0.5f, centerY = (maxY + minY) * 0.5f, centerZ = (maxZ + minZ) * 0.5f;
+		GLfloat scale = 2.0f /
+			glm::max(maxX - minX, glm::max(maxY - minY, maxZ - minZ));
+		GLfloat centerX = (maxX + minX) * 0.5f;
+		GLfloat centerY = (maxY + minY) * 0.5f;
+		GLfloat centerZ = (maxZ + minZ) * 0.5f;
 
 		for (size_t i = 0; i < vertices.size(); i += 3) {
 			vertices[i] = (vertices[i] - centerX) * scale;
@@ -265,7 +265,13 @@ size_t Model::fromOBJ(std::string path) {
 	}
 }
 
-size_t duplicatePoint(std::vector<GLfloat>& vertices, std::vector<GLfloat>& normals, std::vector<GLfloat>& tex, size_t index) {
+/** @brief Duplicates one indexed vertex and its available attributes. */
+size_t duplicatePoint(
+	std::vector<GLfloat>& vertices,
+	std::vector<GLfloat>& normals,
+	std::vector<GLfloat>& tex,
+	size_t index)
+{
 	size_t newIndex = vertices.size() / 3;
 
 	vertices.push_back(vertices[index * 3]);
@@ -282,6 +288,7 @@ size_t duplicatePoint(std::vector<GLfloat>& vertices, std::vector<GLfloat>& norm
 	return newIndex;
 }
 
+/** @brief Generates and registers a unit cube mesh. */
 size_t Model::Cube() {
 	std::vector<GLfloat> tempVer = {
 		-1.0f, -1.0f, -1.0f,
@@ -392,6 +399,7 @@ size_t Model::Cube() {
 	return modelLibrary.size() - 1;
 }
 
+/** @brief Normalizes a vertex in place. */
 void normalize(GLfloat& x, GLfloat& y, GLfloat& z) {
 	float length = std::sqrt(x * x + y * y + z * z);
 	x /= length;
@@ -399,8 +407,12 @@ void normalize(GLfloat& x, GLfloat& y, GLfloat& z) {
 	z /= length;
 }
 
-// Relaxation algorithm for vertices
-void relax_vertices(std::vector<GLfloat>& vertices, std::vector<GLuint>& faces, int iterations = 10) {
+/** @brief Relaxes mesh vertices toward the average of their neighbors. */
+void relax_vertices(
+	std::vector<GLfloat>& vertices,
+	std::vector<GLuint>& faces,
+	int iterations = 10)
+{
 	for (int iter = 0; iter < iterations; ++iter) {
 		std::vector<GLfloat> new_positions(vertices.size(), 0.0f);
 		std::vector<int> counts(vertices.size() / 3, 0);
@@ -409,8 +421,10 @@ void relax_vertices(std::vector<GLfloat>& vertices, std::vector<GLuint>& faces, 
 		for (int j = 0; j < faces.size(); j += 3) {
 			for (int i = 0; i < 3; ++i) {
 				GLuint v = faces[j + i];
-				const GLfloat* neighbor1 = &vertices[faces[j + (i + 1) % 3] * 3];
-				const GLfloat* neighbor2 = &vertices[faces[j + (i + 2) % 3] * 3];
+				const GLfloat* neighbor1 =
+					&vertices[faces[j + (i + 1) % 3] * 3];
+				const GLfloat* neighbor2 =
+					&vertices[faces[j + (i + 2) % 3] * 3];
 
 				new_positions[v * 3] += neighbor1[0] + neighbor2[0];
 				new_positions[v * 3 + 1] += neighbor1[1] + neighbor2[1];
@@ -424,13 +438,16 @@ void relax_vertices(std::vector<GLfloat>& vertices, std::vector<GLuint>& faces, 
 			new_positions[i * 3] /= counts[i];
 			new_positions[i * 3 + 1] /= counts[i];
 			new_positions[i * 3 + 2] /= counts[i];
-			normalize(new_positions[i * 3], new_positions[i * 3 + 1], new_positions[i * 3 + 2]);
+			normalize(new_positions[i * 3],
+				new_positions[i * 3 + 1],
+				new_positions[i * 3 + 2]);
 		}
 
 		vertices = new_positions;
 	}
 }
 
+/** @brief Subdivides and projects an icosahedron to form a sphere mesh. */
 size_t Model::Icosphere(int subdivisions) {
 	float epsilon = 1e-6f;
 
@@ -451,11 +468,14 @@ size_t Model::Icosphere(int subdivisions) {
 		-1.0f, 0.0f, -phi
 	};
 
-	// rotate the icosahedron s.t. it can be neatly halved on its vertices on the plane x = 0
+	// rotate the icosahedron s.t. it can be neatly halved
+	// on its vertices on the plane x = 0
 	float rotAngle = atan(phi);
 	for (int i = 0; i < tempVer.size(); i += 3) {
-		tempVer[i] = cosf(rotAngle) * tempVer[i] + sinf(rotAngle) * tempVer[i + 2];
-		tempVer[i + 2] = -sin(rotAngle) * tempVer[i] + cosf(rotAngle) * tempVer[i + 2];
+		tempVer[i] =
+			cosf(rotAngle) * tempVer[i] + sinf(rotAngle) * tempVer[i + 2];
+		tempVer[i + 2] =
+			-sin(rotAngle) * tempVer[i] + cosf(rotAngle) * tempVer[i + 2];
 	}
 
 	// initial face set as vertex indices
@@ -470,7 +490,8 @@ size_t Model::Icosphere(int subdivisions) {
 
 	// Helper to compute a unique edge ID
 	auto getEdgeID = [](GLuint a, GLuint b) -> uint64_t {
-		return (static_cast<uint64_t>(std::min(a, b)) << 32) | std::max(a, b);
+		return (static_cast<uint64_t>(std::min(a, b)) << 32) |
+			std::max(a, b);
 	};
 
 	// Subdivide the faces
@@ -533,7 +554,8 @@ size_t Model::Icosphere(int subdivisions) {
 			GLuint m2 = midpointCache[id2];
 			GLuint m3 = midpointCache[id3];
 
-			std::vector<GLuint> indexSet = { v1, m1, m3, v2, m2, m1, v3, m3, m2, m1, m2, m3 };
+			std::vector<GLuint> indexSet =
+				{ v1, m1, m3, v2, m2, m1, v3, m3, m2, m1, m2, m3 };
 
 			// Create new faces
 			newFaces.insert(newFaces.end(), indexSet.begin(), indexSet.end());
@@ -564,16 +586,20 @@ size_t Model::Icosphere(int subdivisions) {
 		normalize(tempVer[i], tempVer[i + 1], tempVer[i + 2]);
 
 		// assign longitude and latitude for texture mapping
-		tempTex.push_back(0.5f - atan2(tempVer[i], -tempVer[i + 2]) / (2.0f * pi_f));
-		tempTex.push_back(0.5f - asin(tempVer[i + 1]) / pi_f);
+		tempTex.push_back(0.5f
+			- atan2(tempVer[i], -tempVer[i + 2]) / (2.0f * pi_f));
+		tempTex.push_back(0.5f
+			- asin(tempVer[i + 1]) / pi_f);
 	}
 
-	// normals all point directly away from the origin, and so are identical to the vertex information
+	// normals all point directly away from the origin,
+	// and so are identical to the vertex information
 	std::vector<GLfloat> tempNor = tempVer;
 	
 	for (GLuint meridianPoint : meridian) {
 		// clone the meridian point, original for faces right of the seam
-		size_t newPoint = duplicatePoint(tempVer, tempNor, tempTex, meridianPoint);
+		size_t newPoint =
+			duplicatePoint(tempVer, tempNor, tempTex, meridianPoint);
 		if (tempTex[meridianPoint * 2] > 0.5f)
 			tempTex[meridianPoint * 2] -= 1.0f;
 		else
@@ -596,13 +622,19 @@ size_t Model::Icosphere(int subdivisions) {
 				GLfloat u2 = tempTex[tempInd[i + i2] * 2];
 				GLfloat avgU = (u0 + u1 + u2) / 3.0f;
 
-				bool isLeft = std::find(meridian.begin(), meridian.end(), tempInd[i + i1]) == meridian.end() && u1 > 0.5f ||
-					std::find(meridian.begin(), meridian.end(), tempInd[i + i2]) == meridian.end() && u2 > 0.5f;
+				auto v1MeridianI = std::find(meridian.begin(), meridian.end(),
+					tempInd[i + i1]);
+				auto v2MeridianI = std::find(meridian.begin(), meridian.end(),
+					tempInd[i + i2]);
+
+				bool isLeft = v1MeridianI == meridian.end() && u1 > 0.5f ||
+					v2MeridianI == meridian.end() && u2 > 0.5f;
 
 				// triangle on left side of seam is assigned cloned point
-				if (isLeft && meridianPoint != northPole && meridianPoint != southPole) {
+				if (isLeft &&
+					meridianPoint != northPole &&
+					meridianPoint != southPole)
 					tempInd[i + meridianInFace] = (GLuint)newPoint;
-				}
 			}
 		}
 	}
@@ -620,9 +652,11 @@ size_t Model::Icosphere(int subdivisions) {
 			GLuint i1 = (poleInFace + 1) % 3;
 			GLuint i2 = (poleInFace + 2) % 3;
 
-			GLuint newPoint = (GLuint)duplicatePoint(tempVer, tempNor, tempTex, tempInd[i + poleInFace]);
+			GLuint newPoint = (GLuint)duplicatePoint(
+				tempVer, tempNor, tempTex, tempInd[i + poleInFace]);
 
-			tempTex[newPoint * 2] = (tempTex[tempInd[i + i1] * 2] + tempTex[tempInd[i + i2] * 2]) / 2;
+			tempTex[newPoint * 2] = (tempTex[tempInd[i + i1] * 2]
+				+ tempTex[tempInd[i + i2] * 2]) / 2;
 			tempInd[i + poleInFace] = newPoint;
 		}
 	}
@@ -692,11 +726,17 @@ size_t Model::Icosphere(int subdivisions) {
 		tempBitan[i + 2] = bitangent.z;
 	}
 
-	modelLibrary.emplace_back(tempVer, tempInd, tempNor, tempTex, tempTan, tempBitan);
+	modelLibrary.emplace_back(
+		tempVer, tempInd, tempNor, tempTex, tempTan, tempBitan);
 	return modelLibrary.size() - 1;
 }
 
-size_t Model::Ring(std::vector<GLfloat>& crossSection, size_t subdivisions, float fullness) {
+/** @brief Sweeps a profile around the vertical axis to form a ring mesh. */
+size_t Model::Ring(
+	std::vector<GLfloat>& crossSection,
+	size_t subdivisions,
+	float fullness)
+{
 	size_t n = crossSection.size() / 3;
 
 	std::vector<GLfloat> vertices;
@@ -704,7 +744,10 @@ size_t Model::Ring(std::vector<GLfloat>& crossSection, size_t subdivisions, floa
 	std::vector<GLfloat> crossSectionCopy;
 	crossSectionCopy.reserve(n);
 
-	for (size_t angleFraction = 0; angleFraction < subdivisions; angleFraction++) {
+	for (size_t angleFraction = 0;
+		angleFraction < subdivisions;
+		angleFraction++)
+	{
 		 crossSectionCopy = crossSection;
 		 for (size_t i = 0; i < crossSection.size(); i += 3) {
 			 float theta = pi_f * (2 * angleFraction) / subdivisions;
@@ -715,7 +758,9 @@ size_t Model::Ring(std::vector<GLfloat>& crossSection, size_t subdivisions, floa
 			 crossSectionCopy[i] = r0 * cosf(theta);
 		 }
 
-		 vertices.insert(vertices.end(), crossSectionCopy.begin(), crossSectionCopy.end());
+		 vertices.insert(vertices.end(),
+			 crossSectionCopy.begin(),
+			 crossSectionCopy.end());
 	}
 
 	std::vector<GLuint> faces;
@@ -743,6 +788,7 @@ size_t Model::Ring(std::vector<GLfloat>& crossSection, size_t subdivisions, floa
 	return modelLibrary.size() - 1;
 }
 
+/** @brief Generates and registers a two-triangle square mesh. */
 size_t Model::Square() {
 	std::vector<GLfloat> vertices = {
 		-1.0f, 0.0f, -1.0f,

@@ -12,7 +12,6 @@ enum toolbar_state : uint8_t {
 
 extern bool overheadLock, showWelcomeMenu, showLockIndexMenu, doStarSprites;
 extern uint8_t toolbarState;
-extern int windowWidth, windowHeight;
 extern double lastX, lastY, deltaTime;
 
 void setXY(GLFWwindow* window);

@@ -14,6 +14,7 @@ enum shaderUniform : uint8_t
 	SCREEN_WIDTH, WINDOW_SIZE, U_FOV
 };
 
+/** @brief Owns an OpenGL program and its uniform locations. */
 typedef struct shader {
 	GLuint index, M, V, P;
 	std::map<uint8_t, GLuint> uniforms;

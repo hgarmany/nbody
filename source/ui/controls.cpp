@@ -15,22 +15,23 @@ const float defaultFOV = glm::radians(45.0f);
 
 glm::float64 pitch, yaw, roll;
 
-int windowWidth = 900, windowHeight = 600;
-
 double lastX = windowWidth / 2;
 double lastY = windowHeight / 2;
 double deltaTime;
 
 enum keyMapName : uint8_t {
 	MOVE_FORWARD, MOVE_BACKWARD, STRAFE_LEFT, STRAFE_RIGHT,
-	PITCH_UP, PITCH_DOWN, YAW_LEFT, YAW_RIGHT, ROLL_LEFT, ROLL_RIGHT, CYCLE_CAMERA_MODE,
-	T_MENU, T_PHYSICS, T_LOCK_PAGE_UP, T_LOCK_PAGE_DOWN, T_LOCK_OVERHEAD, T_TRAILS, T_STAR_SPRITES,
+	PITCH_UP, PITCH_DOWN, YAW_LEFT, YAW_RIGHT, ROLL_LEFT, ROLL_RIGHT,
+	CYCLE_CAMERA_MODE, T_MENU, T_PHYSICS,
+	T_LOCK_PAGE_UP, T_LOCK_PAGE_DOWN, T_LOCK_OVERHEAD,
+	T_TRAILS, T_STAR_SPRITES,
 	INCREASE_TIME_STEP, DECREASE_TIME_STEP, SWAP_CAMERAS, SNAP_TO_TARGET,
 	TARGET_ROTATE_UP, TARGET_ROTATE_DOWN, TARGET_ROTATE_LEFT, TARGET_ROTATE_RIGHT,
 	QUIT
 };
 
-keyMapName mousePXAction = YAW_LEFT, mouseNXAction = YAW_RIGHT, mousePYAction = PITCH_UP, mouseNYAction = PITCH_DOWN;
+keyMapName mousePXAction = YAW_LEFT, mouseNXAction = YAW_RIGHT;
+keyMapName mousePYAction = PITCH_UP, mouseNYAction = PITCH_DOWN;
 
 // Camera movement speed
 double cameraSpeed = 1e0;
@@ -89,7 +90,8 @@ std::unordered_map<int, std::function<void()>> keyActions = {
 			if (camera.atIndex == -1)
 				camera.atIndex = 0;
 			bodies[bodies.size() - 1]->position = camera.position;
-			bodies[bodies.size() - 1]->velocity = orbitalVelocity(camera.atIndex, bodies.size() - 1);
+			bodies[bodies.size() - 1]->velocity =
+				orbitalVelocity(camera.atIndex, bodies.size() - 1);
 			camera.eyeIndex = bodies.size() - 1;
 			break;
 		case GRAV_CAM:
@@ -104,16 +106,22 @@ std::unordered_map<int, std::function<void()>> keyActions = {
 		camera.lockDistanceFactor = 5.0f;
 		camera.eyeIndex = camera.atIndex;
 	}},
-	{keyMap[QUIT], []() { glfwSetWindowShouldClose(glfwGetCurrentContext(), true); }}
+	{keyMap[QUIT], []() {
+		glfwSetWindowShouldClose(glfwGetCurrentContext(), true);
+	}}
 };
 
+/** @brief Updates the stored cursor coordinates with current cursor data. */
 void setXY(GLFWwindow* window) {
 	glfwGetCursorPos(window, &lastX, &lastY);
 }
 
-// update the camera orientation based on mouse input
+/** @brief Updates the camera orientation based on mouse input. */
 void mouse_callback(GLFWwindow* window, double xpos, double ypos) {
-	if (cursorDisabled && (camera.atIndex == camera.eyeIndex || camera.mode != LOCK_PLANET_CAM && camera.mode != LOCK_BARY_CAM)) {
+	// apply mouse look only while captured and the camera is independently steerable.
+	if (cursorDisabled &&
+		(camera.atIndex == camera.eyeIndex ||
+			camera.mode != LOCK_PLANET_CAM && camera.mode != LOCK_BARY_CAM)) {
 		float xOffset = (float)(lastX - xpos);
 		float yOffset = (float)(lastY - ypos);
 
@@ -150,6 +158,7 @@ void mouse_callback(GLFWwindow* window, double xpos, double ypos) {
 	lastY = ypos;
 }
 
+/** @brief Tracks target rotation keys in the shared bit mask. */
 static void adjustTargetRotation(int key, int action) {
 	if (action == GLFW_PRESS) {
 		if (key == keyMap[TARGET_ROTATE_UP])
@@ -173,7 +182,7 @@ static void adjustTargetRotation(int key, int action) {
 	}
 }
 
-// process key presses and releases
+/** @brief Processes key presses and releases. */
 void key_callback(GLFWwindow* window, int key, int scancode, int action, int mods) {
 	if (action == GLFW_PRESS) {
 		if (keyActions.find(key) != keyActions.end())
@@ -216,6 +225,7 @@ void key_callback(GLFWwindow* window, int key, int scancode, int action, int mod
 		adjustTargetRotation(key, action);
 }
 
+/** @brief Applies keyboard-controlled roll to the camera. */
 void rollCamera(Camera& camera, GLFWwindow* window) {
 	if (glfwGetKey(window, keyMap[ROLL_LEFT]) == GLFW_PRESS)
 		camera.setOrientation(0.0f, 0.0f, -deltaTime * 1e3);
@@ -223,10 +233,14 @@ void rollCamera(Camera& camera, GLFWwindow* window) {
 		camera.setOrientation(0.0f, 0.0f, deltaTime * 1e3);
 }
 
-// Function to move the camera based on keyboard input
+/**
+ * @brief Applies keyboard-controlled translation and orientation to
+ *        the free camera.
+ */
 void flyCam(GLFWwindow* window) {
 	glm::float64 speed = cameraSpeed * deltaTime;
 
+	//! Accumulate movement directions for this frame.
 	camera.velocity = glm::dvec3(0.0);
 
 	rollCamera(camera, window);
@@ -248,10 +262,11 @@ void flyCam(GLFWwindow* window) {
 	if (glfwGetKey(window, keyMap[STRAFE_RIGHT]) == GLFW_PRESS)
 		camera.velocity += camera.right * speed;
 
+	// scale camera travel by frame duration and the simulation time multiplier
 	camera.position += camera.velocity * deltaTime * timeStep;
 }
 
-// toggle between usable cursor and mouse-controlled camera
+/** @brief Toggles between usable cursor and mouse-controlled camera. */
 void mouse_button_callback(GLFWwindow* window, int button, int action, int mods) {
 	if (button == GLFW_MOUSE_BUTTON_RIGHT && action == GLFW_PRESS) {
 		cursorDisabled = !cursorDisabled;
@@ -263,7 +278,7 @@ void mouse_button_callback(GLFWwindow* window, int button, int action, int mods)
 	}
 }
 
-// mouse scroll processing
+/** @brief Processes scroll wheel control options. */
 void scroll_callback(GLFWwindow* window, double xoffset, double yoffset) {
 	if (glfwGetKey(window, GLFW_KEY_LEFT_SHIFT) == GLFW_PRESS)
 		camera.FOV = yoffset > 0 ? 0.9f * camera.FOV : fmin(1.1f * camera.FOV, pi_f);

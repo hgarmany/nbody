@@ -1,7 +1,7 @@
 #include "shader.h"
 #include <iostream>
 
-// Function to compile and link shaders
+/** @brief Compile and link vertex and fragment sources, report failures. */
 static GLuint compileShader(const char* vertSource, const char* fragSource) {
 	GLint success;
 
@@ -17,15 +17,18 @@ static GLuint compileShader(const char* vertSource, const char* fragSource) {
 	if (!success) {
 		char infoLog[512];
 		glGetShaderInfoLog(vertShader, 512, nullptr, infoLog);
-		std::cerr << "Vertex Shader Compilation Error: " << infoLog << std::endl;
+		std::cerr << "Vertex Shader Compilation Error: " <<
+			infoLog << std::endl;
 	}
 	glGetShaderiv(fragShader, GL_COMPILE_STATUS, &success);
 	if (!success) {
 		char infoLog[512];
 		glGetShaderInfoLog(fragShader, 512, nullptr, infoLog);
-		std::cerr << "Fragment Shader Compilation Error: " << infoLog << std::endl;
+		std::cerr << "Fragment Shader Compilation Error: " <<
+			infoLog << std::endl;
 	}
 
+	// link both stages and release temporary shader objects after linking
 	GLuint shaderProgram = glCreateProgram();
 	glAttachShader(shaderProgram, vertShader);
 	glAttachShader(shaderProgram, fragShader);
@@ -44,6 +47,12 @@ static GLuint compileShader(const char* vertSource, const char* fragSource) {
 	return shaderProgram;
 }
 
+/**
+ * @brief Builds the surface shader for lighting, eclipses,
+ *        and geometric shadows.
+ * 
+ * @returns Completed shader package
+ */
 Shader initStandardShader() {
 	const char* vertexSource = R"(
 		#version 330 core
@@ -213,28 +222,46 @@ Shader initStandardShader() {
 	shader.V = glGetUniformLocation(shaderProgram, "view");
 	shader.P = glGetUniformLocation(shaderProgram, "projection");
 
-	shader.uniforms[LIGHT_POS] = glGetUniformLocation(shaderProgram, "lightPos");
-	shader.uniforms[LIGHT_COLOR] = glGetUniformLocation(shaderProgram, "lightColor");
-	shader.uniforms[LIGHT_RADIUS] = glGetUniformLocation(shaderProgram, "lightRadius");
-	shader.uniforms[OBJ_COLOR] = glGetUniformLocation(shaderProgram, "objectColor");
-	shader.uniforms[OBJ_MAT] = glGetUniformLocation(shaderProgram, "material");
-	shader.uniforms[OBJ_OBLATE] = glGetUniformLocation(shaderProgram, "oblateness");
-	shader.uniforms[VIEW_POS] = glGetUniformLocation(shaderProgram, "viewPos");
-	shader.uniforms[OCCLUDERS] = glGetUniformLocation(shaderProgram, "occluders");
-	shader.uniforms[NUM_OCCLUDERS] = glGetUniformLocation(shaderProgram, "numOccluders");
-	shader.uniforms[SHADOW_MAP] = glGetUniformLocation(shaderProgram, "shadowMap");
-	shader.uniforms[USE_SHADOW_MAP] = glGetUniformLocation(shaderProgram, "useShadowMap");
-	shader.uniforms[LIGHT_SPACE_MATRIX] = glGetUniformLocation(shaderProgram, "lightSpaceMatrix");
-	shader.uniforms[SHADOW_BIAS] = glGetUniformLocation(shaderProgram, "shadowBias");
-	shader.uniforms[TEX_BOOL] = glGetUniformLocation(shaderProgram, "usesTexture");
-	shader.uniforms[NORM_BOOL] = glGetUniformLocation(shaderProgram, "usesNormalMap");
-	shader.uniforms[TEX_MAP] = glGetUniformLocation(shaderProgram, "textureMap");
-	shader.uniforms[NORMAL_MAP] = glGetUniformLocation(shaderProgram, "normalMap");
+	shader.uniforms[LIGHT_POS] =
+		glGetUniformLocation(shaderProgram, "lightPos");
+	shader.uniforms[LIGHT_COLOR] =
+		glGetUniformLocation(shaderProgram, "lightColor");
+	shader.uniforms[LIGHT_RADIUS] =
+		glGetUniformLocation(shaderProgram, "lightRadius");
+	shader.uniforms[OBJ_COLOR] =
+		glGetUniformLocation(shaderProgram, "objectColor");
+	shader.uniforms[OBJ_MAT] =
+		glGetUniformLocation(shaderProgram, "material");
+	shader.uniforms[OBJ_OBLATE] =
+		glGetUniformLocation(shaderProgram, "oblateness");
+	shader.uniforms[VIEW_POS] =
+		glGetUniformLocation(shaderProgram, "viewPos");
+	shader.uniforms[OCCLUDERS] =
+		glGetUniformLocation(shaderProgram, "occluders");
+	shader.uniforms[NUM_OCCLUDERS] =
+		glGetUniformLocation(shaderProgram, "numOccluders");
+	shader.uniforms[SHADOW_MAP] =
+		glGetUniformLocation(shaderProgram, "shadowMap");
+	shader.uniforms[USE_SHADOW_MAP] =
+		glGetUniformLocation(shaderProgram, "useShadowMap");
+	shader.uniforms[LIGHT_SPACE_MATRIX] =
+		glGetUniformLocation(shaderProgram, "lightSpaceMatrix");
+	shader.uniforms[SHADOW_BIAS] =
+		glGetUniformLocation(shaderProgram, "shadowBias");
+	shader.uniforms[TEX_BOOL] =
+		glGetUniformLocation(shaderProgram, "usesTexture");
+	shader.uniforms[NORM_BOOL] =
+		glGetUniformLocation(shaderProgram, "usesNormalMap");
+	shader.uniforms[TEX_MAP] =
+		glGetUniformLocation(shaderProgram, "textureMap");
+	shader.uniforms[NORMAL_MAP] =
+		glGetUniformLocation(shaderProgram, "normalMap");
 	glUniform1i(shader.uniforms[SHADOW_MAP], 2);
 
 	return shader;
 }
 
+/** @brief Builds the depth-only shader used by geometric shadow passes. */
 Shader initShadowMapShader() {
 	const char* vertexSource = R"(
 		#version 330 core
@@ -260,14 +287,20 @@ Shader initShadowMapShader() {
 	shadowShader.M = glGetUniformLocation(program, "model");
 	shadowShader.V = glGetUniformLocation(program, "view");
 	shadowShader.P = glGetUniformLocation(program, "projection");
-	shadowShader.uniforms[OBJ_OBLATE] = glGetUniformLocation(program, "oblateness");
-	shadowShader.uniforms[TEX_BOOL] = glGetUniformLocation(program, "usesTexture");
-	shadowShader.uniforms[NORM_BOOL] = glGetUniformLocation(program, "usesNormalMap");
-	shadowShader.uniforms[TEX_MAP] = glGetUniformLocation(program, "textureMap");
-	shadowShader.uniforms[NORMAL_MAP] = glGetUniformLocation(program, "normalMap");
+	shadowShader.uniforms[OBJ_OBLATE] =
+		glGetUniformLocation(program, "oblateness");
+	shadowShader.uniforms[TEX_BOOL] =
+		glGetUniformLocation(program, "usesTexture");
+	shadowShader.uniforms[NORM_BOOL] =
+		glGetUniformLocation(program, "usesNormalMap");
+	shadowShader.uniforms[TEX_MAP] =
+		glGetUniformLocation(program, "textureMap");
+	shadowShader.uniforms[NORMAL_MAP] =
+		glGetUniformLocation(program, "normalMap");
 	return shadowShader;
 }
 
+/** @brief Builds the cubemap shader used to render the background. */
 Shader initSkyboxShader() {
 	const char* vertexSource = R"(
 		#version 330 core
@@ -313,6 +346,7 @@ Shader initSkyboxShader() {
 	return shader;
 }
 
+/** @brief Builds the shader used to render lines with per-vertex alpha. */
 Shader initTrailShader() {
 	const char* vertexSource = R"(
 		#version 330 core
@@ -359,11 +393,13 @@ Shader initTrailShader() {
 	shader.M = glGetUniformLocation(shaderProgram, "model");
 	shader.V = glGetUniformLocation(shaderProgram, "view");
 	shader.P = glGetUniformLocation(shaderProgram, "projection");
-	shader.uniforms[OBJ_COLOR] = glGetUniformLocation(shaderProgram, "color");
+	shader.uniforms[OBJ_COLOR] =
+		glGetUniformLocation(shaderProgram, "color");
 
 	return shader;
 }
 
+/** @brief Builds the shader that composites the picture-in-picture texture. */
 Shader initFrameOverlayShader() {
 	const char* vertexSource = R"(
 		#version 330 core
@@ -401,11 +437,13 @@ Shader initFrameOverlayShader() {
 	glUseProgram(shaderProgram);
 	shader.index = shaderProgram;
 	shader.M = glGetUniformLocation(shaderProgram, "model");
-	shader.uniforms[TEX_MAP] = glGetUniformLocation(shaderProgram, "textureMap");
+	shader.uniforms[TEX_MAP] =
+		glGetUniformLocation(shaderProgram, "textureMap");
 
 	return shader;
 }
 
+/** @brief Builds the instanced shader used to draw star billboards. */
 Shader initSpriteShader() {
 	const char* vertexSource = R"(
 		#version 330 core
@@ -460,10 +498,14 @@ Shader initSpriteShader() {
 	shader.index = shaderProgram;
 	shader.V = glGetUniformLocation(shaderProgram, "view");
 	shader.P = glGetUniformLocation(shaderProgram, "projection");
-	shader.uniforms[U_FOV] = glGetUniformLocation(shaderProgram, "aspect");
-	shader.uniforms[WINDOW_SIZE] = glGetUniformLocation(shaderProgram, "windowSize");
-	shader.uniforms[TEX_SIZE] = glGetUniformLocation(shaderProgram, "texSize");
-	shader.uniforms[TEX_MAP] = glGetUniformLocation(shaderProgram, "billboardTexture");
+	shader.uniforms[U_FOV] =
+		glGetUniformLocation(shaderProgram, "aspect");
+	shader.uniforms[WINDOW_SIZE] =
+		glGetUniformLocation(shaderProgram, "windowSize");
+	shader.uniforms[TEX_SIZE] =
+		glGetUniformLocation(shaderProgram, "texSize");
+	shader.uniforms[TEX_MAP] =
+		glGetUniformLocation(shaderProgram, "billboardTexture");
 
 	return shader;
 }

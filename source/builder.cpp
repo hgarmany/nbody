@@ -1,6 +1,7 @@
 #include "builder.h"
 #include <iostream>
 
+/** @brief Builds the cubemap sky object. */
 void EntityBuilder::buildSky(size_t modelIndex) {
 	std::vector<std::string> faces = {
 		"../../assets/sky/right.jpg",
@@ -19,10 +20,13 @@ void EntityBuilder::buildSky(size_t modelIndex) {
 	Entity::skybox = get();
 }
 
+/** @brief Builds the real-world solar system. */
 void GravityBodyBuilder::buildSolarSystem() {
+	// prepare shared meshes and surface maps
 	size_t sphere = Model::Icosphere(5);
 	glm::vec4 diffuseMat(0.0f, 1.0f, 0.0f, 0.0f);
-	Surface sun = Surface("../../assets/sol/sun.jpg", glm::vec4(0.0f, 0.0f, 0.0f, 1.0f));
+	Surface sun = Surface("../../assets/sol/sun.jpg",
+		glm::vec4(0.0f, 0.0f, 0.0f, 1.0f));
 	Surface mercury = Surface("../../assets/sol/mercury.jpg", diffuseMat);
 	Surface venus = Surface("../../assets/sol/venus.jpg", diffuseMat);
 	Surface earth = Surface("../../assets/sol/earth.jpg", diffuseMat);
@@ -185,12 +189,15 @@ void GravityBodyBuilder::buildSolarSystem() {
 	addToBodiesLists();
 }
 
+/** @brief Builds my fictional solar system. */
 void GravityBodyBuilder::buildAlienSystem() {
+	// prepare shared meshes and surface maps
 	size_t sphere = Model::Icosphere(5);
 	size_t square = Model::Square();
 	glm::vec4 diffuseMat(0.0f, 1.0f, 0.0f, 0.0f);
 	glm::vec4 ambMat(1.0f, 0.0f, 0.0f, 0.0f);
-	Surface sun = Surface("../../assets/sol/sun.jpg", glm::vec4(0.0f, 0.0f, 0.0f, 1.0f));
+	Surface sun = Surface("../../assets/sol/sun.jpg",
+		glm::vec4(0.0f, 0.0f, 0.0f, 1.0f));
 	Surface world = Surface("../../assets/fiction/world.jpg", diffuseMat);
 	Surface earth = Surface("../../assets/sol/earth.jpg", diffuseMat);
 	Surface giant_1 = Surface("../../assets/giant_1.jpg", diffuseMat);
@@ -212,8 +219,7 @@ void GravityBodyBuilder::buildAlienSystem() {
 
 	// molten
 	Orbit moltenOrbit(3.714981e4, 0.066073f, 1.7349201f, 0.2557102f, 0.105305f, -2.510953f);
-	//init(8.02884e23, moltenOrbit, 0);
-	init(2.56991e24, moltenOrbit, 0); // mass correction for composition
+	init(2.56991e24, moltenOrbit, 0);
 	setModel(sphere);
 	setRadius(4.9003f, 8.42883e-5f);
 	spin = 2 * pi / (54.27202 * siderealDay);
@@ -226,8 +232,7 @@ void GravityBodyBuilder::buildAlienSystem() {
 
 	// hothouse
 	Orbit hothouseOrbit(9.327584e4, 0.00760225f, 1.633482f, -1.12883f, 0.0161294f, 2.5892111f);
-	//init(7.6757e24, hothouseOrbit, 0);
-	init(7.44757e24, hothouseOrbit, 0); // mass correction for composition
+	init(7.44757e24, hothouseOrbit, 0);
 	setModel(sphere);
 	setRadius(7.1637f, 3.16904e-4f);
 	spin = 2 * pi / 419863;
@@ -239,8 +244,7 @@ void GravityBodyBuilder::buildAlienSystem() {
 
 	// earth
 	Orbit earthOrbit(1.37019e5, 0.0373234f, 0.0f, 0.0f, 0.0f, 0.0f);
-	//init(2.44536e25, earthOrbit, 0);
-	init(3.42217e25, earthOrbit, 0); // mass correction for composition
+	init(3.42217e25, earthOrbit, 0);
 	setModel(sphere);
 	setRadius(11.3453f, 3.363984e-3f);
 	spin = 2 * pi / siderealDay;
@@ -251,8 +255,7 @@ void GravityBodyBuilder::buildAlienSystem() {
 
 	// !earth
 	Orbit nearthOrbit(1.35810e5, 0.0115530f, 0.506823f, 1.0653f, 0.045623f, float(pi));
-	//init(1.66284e25, nearthOrbit, 0);
-	init(2.16284e25, nearthOrbit, 0); // mass correction for composition
+	init(2.16284e25, nearthOrbit, 0);
 	setModel(sphere);
 	setRadius(9.6055f, 1.38554e-3f);
 	spin = 2 * pi / 394416.71;
@@ -264,8 +267,7 @@ void GravityBodyBuilder::buildAlienSystem() {
 
 	// hycean
 	Orbit hyceanOrbit(6.86212e5, 0.0372854f, -1.061138f, 0.6300549f, 0.04870922f, -0.9925301f);
-	//init(3.66629e25, hyceanOrbit, 0);
-	init(4.06921e25, hyceanOrbit, 0); // mass correction for composition
+	init(4.06921e25, hyceanOrbit, 0);
 	setModel(sphere);
 	setRadius(21.8128f, 0.0736628f);
 	spin = -2 * pi / 49207.39;
@@ -299,7 +301,6 @@ void GravityBodyBuilder::buildAlienSystem() {
 	addToBodiesLists();
 
 	// distant brown dwarf
-	//Orbit dwarfCompanionOrbit(8.608029e6, 0.3942205f, 1.52666f, 2.10449f, 1.132544f, -0.83064f);
 	Orbit dwarfCompanionOrbit(8.608029e6, 0.3942205f, 1.52666f, 2.10449f, 0.3424628f, -0.83064f);
 	init(5.96162e28, dwarfCompanionOrbit, 0, false);
 	setModel(sphere);
@@ -360,11 +361,13 @@ void GravityBodyBuilder::buildAlienSystem() {
 	addToBodiesLists();
 }
 
+/** @brief Builds a minimal star-planet-moon system for physics tests. */
 void GravityBodyBuilder::buildTestSystem() {
 	size_t sphere = Model::Icosphere(5);
 	glm::vec4 diffuseMat(0.0f, 1.0f, 0.0f, 0.0f);
 	glm::vec4 darkMoonMat(0.5f, 0.0f, 0.0f, 0.0f);
-	Surface sun = Surface("../../assets/sol/sun.jpg", glm::vec4(0.0f, 0.0f, 0.0f, 1.0f));
+	Surface sun = Surface("../../assets/sol/sun.jpg",
+		glm::vec4(0.0f, 0.0f, 0.0f, 1.0f));
 	Surface earth = Surface("../../assets/sol/earth.jpg", diffuseMat);
 	earth.setNormal("../../assets/sol/earth_normal.jpg");
 	Surface moon = Surface("../../assets/sol/moon.jpg", darkMoonMat);
@@ -404,8 +407,9 @@ void GravityBodyBuilder::buildTestSystem() {
 	addToBodiesLists();
 }
 
-// adjust motion of all bodies in the world to achieve net zero motion relative to the world space
+/** @brief Shift all bodies so the system barycenter has zero position and velocity. */
 static void fixSystemToWorldSpace() {
+	//! Compute the system-wide mass-weighted position and velocity.
 	glm::dvec3 avgPos(0.0), avgVel(0.0);
 	glm::float64 totalMass = 0.0;
 	for (const std::shared_ptr<GravityBody>& body : bodies) {
@@ -423,17 +427,19 @@ static void fixSystemToWorldSpace() {
 	}
 }
 
+/** @brief Create scene geometry, select a preset, and initialize render snapshots. */
 void buildObjects() {
+	//! Register shared meshes before constructing entities that reference them.
 	// initialize models
 	size_t cube = Model::Cube();
 
 	GravityBodyBuilder builder;
 
 	//builder.buildSolarSystem();
-	//builder.buildAlienSystem();
-	builder.buildTestSystem();
+	builder.buildAlienSystem();
+	//builder.buildTestSystem();
 
-	/*
+
 	// cross section of ring structure
 	std::vector<GLfloat> ringCut = {
 		-0.2f, 1.5f, 0.0f,
@@ -465,23 +471,26 @@ void buildObjects() {
 	size_t ring = Model::Ring(ringCut, 900, 5e-2f);
 
 	// ring
-	Orbit ringOrbit(1e1, 0.0f, 0.0f, 0.0f, 0.3f, 0.0f);
+	Orbit ringOrbit(3e1, 0.0f, 0.0f, 0.0f, 0.3f, 0.0f);
 	builder.init(1e21f, ringOrbit, 3);
 	builder.setModel(ring);
 	builder.setRadius(1.0f);
 	builder.setGravityType(RING);
-	builder.setSurface(Surface(glm::vec4(0.1f, 1.0f, 0.2f, 0.0f), glm::vec3(0.9f, 0.2f, 0.05f)));
+	builder.setSurface(Surface(glm::vec4(0.1f, 1.0f, 0.2f, 0.0f),
+		glm::vec3(0.9f, 0.2f, 0.05f)));
 
 	double spin = 2 * pi / 86400;
-	builder.setRotation(glm::dvec3(0.40910518 + ringOrbit.inclination, 0, 0), glm::dvec3(0, 0, spin));
+	builder.setRotation(glm::dvec3(0.00910518 + ringOrbit.inclination, 0, 0),
+		glm::dvec3(0, 0, spin));
 	builder.addTrail(glm::vec3(0.0f, 1.0f, 0.0f)); // orbital trail w.r.t earth
 	bodies.push_back(builder.get());
-	*/
-
+	
 	// camera
 	builder.init();
 	builder.setRadius(0.0f);
-	builder.setMotion(bodies[0]->position + glm::dvec3(0, 0, bodies[0]->radius * 5), bodies[0]->velocity * 1.1);
+	glm::dvec3 cameraPos =
+		bodies[0]->position + glm::dvec3(0, 0, bodies[0]->radius * 5);
+	builder.setMotion(cameraPos, bodies[0]->velocity * 1.1);
 	builder.addTrail(glm::vec3(1.0f, 1.0f, 0.0f));
 	bodies.push_back(builder.get());
 

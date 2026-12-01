@@ -47,6 +47,7 @@ enum astronomical_data : uint16_t {
 static constexpr uint16_t ORBIT_PROPERTIES = 
 	SEMI_MAJOR_AXIS | ECCENTRICITY | PERIOD | ARGUMENT_PERIAPSIS | ASCENDING_NODE_LONGITUDE | INCLINATION | MEAN_ANOMALY;
 
+/** @brief Prints a double-precision 4x4 matrix in scientific notation. */
 inline void printMatrix(const glm::dmat4& A) {
 	printf("%.2e\t%.2e\t%.2e\t%.2e\n"
 		"%.2e\t%.2e\t%.2e\t%.2e\n"
@@ -58,6 +59,7 @@ inline void printMatrix(const glm::dmat4& A) {
 		A[3][0], A[3][1], A[3][2], A[3][3]);
 }
 
+/** @brief Solves a scalar equation with Newton's method. */
 template <typename T> T rootSolver(
 	std::function<T(T)> func, std::function<T(T)> derivFunc, T x
 ) {

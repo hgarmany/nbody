@@ -21,7 +21,10 @@ const float MAX_PHYSICS_TIME = 3600.0f;
 glm::dvec3 orbitalVelocity(size_t parent, size_t orbiter);
 
 void updateTrails(context& bodies);
-glm::dmat4 relativeRotationalMatrix(context& list, 
-	const std::shared_ptr<GravityBody>& subject, const std::shared_ptr<GravityBody>& reference, bool detranslate = false);
+glm::dmat4 relativeRotationalMatrix(
+	context& list, 
+	const std::shared_ptr<GravityBody>& subject,
+	const std::shared_ptr<GravityBody>& reference,
+	bool detranslate = false);
 void initLoggers();
 void physicsLoop();

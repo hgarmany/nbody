@@ -2,12 +2,20 @@
 #include "stb_image.h"
 #include "surface.h"
 
+/**
+ * @brief Loads an image, configure sampling, and return its texture handle.
+ * 
+ * @param [in] path Image file path containing texture
+ * @param [in] useInterpolation Switch for how to scale image data
+ * @returns OpenGL texture handle
+ */
 GLuint Surface::importTexture(const char* path, bool useInterpolation) {
 	GLuint texture = 0;
 
 	int width, height, numChannels;
 	unsigned char* data = stbi_load(path, &width, &height, &numChannels, 0);
 
+	// select a GPU format from the image's channel count and upload its pixels
 	if (data) {
 		GLint internalFormat = GL_RGB, format = GL_RGB;
 
@@ -22,7 +30,8 @@ GLuint Surface::importTexture(const char* path, bool useInterpolation) {
 			internalFormat = format = GL_RGBA;
 			break;
 		default:
-			fprintf(stderr, "%s:\tunsupported image format (%u channels)\n", path, numChannels);
+			fprintf(stderr, "%s:\tunsupported image format (%u channels)\n",
+				path, numChannels);
 		}
 
 		glGenTextures(1, &texture);
@@ -31,10 +40,12 @@ GLuint Surface::importTexture(const char* path, bool useInterpolation) {
 		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
 		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
 
-		glTexImage2D(GL_TEXTURE_2D, 0, internalFormat, width, height, 0, format, GL_UNSIGNED_BYTE, data);
+		glTexImage2D(GL_TEXTURE_2D, 0, internalFormat, width, height,
+			0, format, GL_UNSIGNED_BYTE, data);
 
 		glGenerateMipmap(GL_TEXTURE_2D);
-		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER,
+			GL_LINEAR_MIPMAP_LINEAR);
 
 		if (useInterpolation)
 			glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
@@ -61,6 +72,11 @@ Surface::Surface(const char* path, glm::vec4 material, glm::vec3 color) {
 	normal = 0;
 }
 
+/**
+ * @brief Loads six face images into a cubemap surface.
+ * 
+ * @param [in] faces A list of image paths corresponding to cube map textures
+ */
 Surface Surface::CubeMap(std::vector<std::string> faces) {
 	Surface out;
 	glGenTextures(1, &out.texture);
@@ -68,13 +84,16 @@ Surface Surface::CubeMap(std::vector<std::string> faces) {
 
 	int width, height, nrChannels;
 	for (unsigned int i = 0; i < faces.size(); ++i) {
-		unsigned char* data = stbi_load(faces[i].c_str(), &width, &height, &nrChannels, 0);
+		unsigned char* data =
+			stbi_load(faces[i].c_str(), &width, &height, &nrChannels, 0);
 		if (data) {
-			glTexImage2D(GL_TEXTURE_CUBE_MAP_POSITIVE_X + i, 0, GL_RGB, width, height, 0, GL_RGB, GL_UNSIGNED_BYTE, data);
+			glTexImage2D(GL_TEXTURE_CUBE_MAP_POSITIVE_X + i, 0, GL_RGB,
+				width, height, 0, GL_RGB, GL_UNSIGNED_BYTE, data);
 			stbi_image_free(data);
 		}
 		else {
-			fprintf(stderr, "Cubemap texture failed to load at path: %s\n", faces[i].c_str());
+			fprintf(stderr, "Cubemap texture failed to load at path: %s\n",
+				faces[i].c_str());
 			stbi_image_free(data);
 		}
 	}

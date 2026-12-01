@@ -1,7 +1,7 @@
 #pragma once
 
 #include "entity.h"
-#include "../ui/trail.h"
+#include "../ui/render/trails.h"
 
 enum gravType : uint8_t {
 	POINT,
@@ -27,6 +27,9 @@ public:
 	virtual void velocityOffset(context& context, glm::dvec3 offset) = 0;
 };
 
+/**
+ * @brief Keplerian orbital elements used to initialize a Cartesian body state.
+ */
 typedef struct orbit {
 	double semiMajorAxis;
 	float eccentricity;
@@ -36,7 +39,8 @@ typedef struct orbit {
 	float meanAnomaly;
 
 	std::function<float(float)> func = [this](float eccentricAnomaly) {
-		return eccentricAnomaly - this->eccentricity * sinf(eccentricAnomaly) - this->meanAnomaly;
+		return eccentricAnomaly - this->eccentricity * sinf(eccentricAnomaly)
+			- this->meanAnomaly;
 	};
 
 	std::function<float(float)> derivFunc = [this](float eccentricAnomaly) {
@@ -72,13 +76,20 @@ public:
 	Barycenter* barycenter;
 
 	GravityBody(double mass = DBL_MIN);
-	GravityBody(double mass, Orbit orbit, size_t parentIndex, bool addToBary = true);
+	GravityBody(
+		double mass,
+		Orbit orbit,
+		size_t parentIndex,
+		bool addToBary = true);
 
 	//std::vector<MaterialLayer> makeLayers();
 	//void initTidalParams();
 	void initJ2();
 	void initI();
-	void setCustomAxisymmetricData(double j2, double normalizedPolarMoment, double referenceRadius);
+	void setCustomAxisymmetricData(
+		double j2,
+		double normalizedPolarMoment,
+		double referenceRadius);
 
 	glm::dvec3 getRotVelocity();
 	void rotateRK4(double dt);
@@ -86,13 +97,18 @@ public:
 	void draw(Shader& shader, uint8_t mode);
 private:
 	bool hasCustomAxisymmetricData;
-	glm::dquat rotateDeriv(const glm::dquat& orientation, const glm::dvec3& momentum);
+	glm::dquat rotateDeriv(
+		const glm::dquat& orientation,
+		const glm::dvec3& momentum);
 };
 
+// simulation bodies and their rendering snapshots
 extern context bodies, frameBodies;
 
 struct MaterialLayer {
 	double shearMod;	// shear modulus in Pa
 	double viscosity;	// viscosity in Pa·s
-	double innerRadius, outerRadius;	// layer bounds as fractions of body radius
+
+	// layer bounds as fractions of body radius
+	double innerRadius, outerRadius;
 };
